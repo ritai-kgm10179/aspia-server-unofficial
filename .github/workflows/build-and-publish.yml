@@ -322,7 +322,10 @@ jobs:
           [ "$(docker exec aspia-router stat -c '%a' /etc/aspia/initial-admin-password)" = "600" ]
           init_pw="$(docker exec aspia-router cat /etc/aspia/initial-admin-password | tr -d '\r\n')"
           [ -n "$init_pw" ]
-          ! docker logs aspia-router 2>&1 | grep -Fq "$init_pw"
+          if docker logs aspia-router 2>&1 | grep -Fq "$init_pw"; then
+            echo "ERROR: initial admin password leaked in router logs." >&2
+            exit 1
+          fi
           docker exec aspia-router test -s /etc/aspia/host.pub
           docker exec aspia-router test -s /etc/aspia/relay.pub
           docker exec aspia-router test -s /var/lib/aspia/router.db3
