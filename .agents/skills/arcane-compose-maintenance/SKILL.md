@@ -20,5 +20,5 @@ description: >-
 ## 檢查重點
 
 - 不得在 `compose.yaml` 加入已棄用的 `version:` 頂層欄位。
-- 不得破壞 `ASPIA_MANAGE_CONFIG=false` 的完全手動管理模式，以及 `router.conf` / `relay.conf` / `router.db3` 既有檔案存在時跳過 `--create-config` 的行為（確保 Windows Aspia v3 移轉正常運作）。
+- 不得破壞 `ASPIA_MANAGE_CONFIG=false` 的完全手動管理模式，以及 `router.conf` / `relay.conf` / `router.db3` 既有檔案存在時跳過 `--create-config` 的行為（確保 Windows Aspia 伺服器移轉正常運作）。
 - 完成修改後執行 `validate-repo` 技能進行驗證。

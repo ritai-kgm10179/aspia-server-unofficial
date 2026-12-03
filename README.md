@@ -1,11 +1,11 @@
-# Aspia v3 Server Docker (Router + Relay) — Arcane Ready
+# Aspia Server Container (Router + Relay) — Docker / Arcane / Podman Quadlet
 
 [![Build, Test, Scan & Publish](https://github.com/ritai-kgm10179/aspia-server-unofficial/actions/workflows/build-and-publish.yml/badge.svg)](https://github.com/ritai-kgm10179/aspia-server-unofficial/actions/workflows/build-and-publish.yml)
 [![Auto-Update](https://github.com/ritai-kgm10179/aspia-server-unofficial/actions/workflows/auto-update.yml/badge.svg)](https://github.com/ritai-kgm10179/aspia-server-unofficial/actions/workflows/auto-update.yml)
 [![Latest Release](https://img.shields.io/github/v/release/ritai-kgm10179/aspia-server-unofficial)](https://github.com/ritai-kgm10179/aspia-server-unofficial/releases/latest)
 [![License](https://img.shields.io/github/license/ritai-kgm10179/aspia-server-unofficial)](LICENSE)
 
-專為 **GitHub Container Registry (GHCR)** 與 **[Arcane](https://getarcane.app/)** 管理的非官方 **Aspia v3+** Docker 映像檔與 Compose 堆疊（Stack），採用最新最小化穩定版 **Debian (`debian:stable-slim`)** 建置，並內建**每日自動檢查版本與安全更新並重新發布映像檔**的 GitHub Actions 工作流程。
+專為 **GitHub Container Registry (GHCR)**、**[Arcane](https://getarcane.app/)** 與 **Podman Quadlet (`systemd`)** 管理的非官方 **Aspia** 容器映像檔、Compose 堆疊（Stack）與單元範本，採用最新最小化穩定版 **Debian (`debian:stable-slim`)** 建置，並內建**每日自動檢查版本與安全更新並重新發布映像檔**的 GitHub Actions 工作流程。
 
 > [!WARNING]
 > **免責聲明**：本專案由 AI 服務產製，非 Aspia 官方維護專案；部署於正式環境前請自行審閱所有腳本與設定，使用請自負風險。
@@ -15,7 +15,7 @@
 ## ✨ 設計特色
 
 - **最新最小化基底 OS (`debian:stable-slim`)**：隨 Debian 官方穩定版自動追蹤大版本與安全更新，直接安裝官方釋出的 Aspia `.deb` 原生套件並驗證官方 SHA-256 校驗碼，兼具最小攻擊面（Arcane / Trivy 弱點掃描友善）與完整相容性。
-- **單一容器單一服務架構**：將 `aspia_router`（內含 STUN）與 `aspia_relay` 拆分為獨立的 `router` 與 `relay` 映像檔，符合 Docker 最佳實踐，也能各自擴展或單獨部署外部 Relay。
+- **單一容器單一服務架構**：將 `aspia_router`（內含 STUN）與 `aspia_relay` 拆分為獨立的 `router` 與 `relay` 映像檔，符合 OCI 容器最佳實踐，也能各自擴展或單獨部署外部 Relay。
 - **安全強化 (Hardened by Default)**：
   - 非特權使用者 `aspia` (`UID/GID 1000`) 執行，支援 `PUID`/`PGID` 透過 `setpriv` 降權。
   - `read_only: true` 唯讀根檔案系統、`cap_drop: [ALL]`、`no-new-privileges:true`。
@@ -25,6 +25,8 @@
   - 所有日誌透過 `ASPIA_LOG_TO_STDOUT=1` 直接輸出至 stdout，可在 Arcane Logs 即時檢視。
   - 使用具名磁碟區（Volume），方便透過 Arcane Volume Backups 備份設定與資料庫。
   - 無額外相依套件、零日誌干擾的被動式 `HEALTHCHECK`（檢查 PID 1 與 `/proc/net/tcp` 監聽狀態）。
+- **Podman 與 Quadlet 原生支援**：
+  - 內建 [`quadlet/`](quadlet/) 目錄（`.network`、`.volume`、`.container` 與環境變數範本），同時支援 **Rootful 與 Rootless** 模式，並完整配置 SELinux 標籤（`:Z`／`:z`）、`aardvark-dns` 內部解析、`Notify=healthy` 相依等待與 `AutoUpdate=registry` 自動更新及失敗回滾。
 - **全自動版本追蹤與映像檔更新**：
   - [`.github/workflows/auto-update.yml`](.github/workflows/auto-update.yml) 每日定時查詢官網 `aspia.org/updates/stable.json` 最新穩定版通道（自動追蹤跨大版本正式版，並以 GitHub Releases API 作為備援）與 `debian:stable-slim` 基底映像檔 Digest，有更新即自動建立或更新 `chore/auto-update` Pull Request（相容 `main` 分支 Ruleset 保護規則）；待必要檢查全數通過並合併至 `main` 後，隨即自動建置新版映像檔推送至 GHCR 並建立 GitHub Release。
 
@@ -89,9 +91,9 @@
 
 ---
 
-### 範例 2：從 Windows Aspia v3 移轉既有設定與資料庫
+### 範例 2：從 Windows Aspia 伺服器移轉既有設定與資料庫
 
-如果你原本在 Windows 上已執行 Aspia v3 Router／Relay，想把帳號、電腦 ID 清單與金鑰直接搬移到這個 Docker 專案：
+如果你原本在 Windows 上已執行 Aspia Router／Relay，想把帳號、電腦 ID 清單與金鑰直接搬移到這個容器專案：
 
 1. **先停止 Windows 上的服務**（避免 SQLite 資料庫處於寫入或鎖定狀態，並讓 `*-wal`／`*-shm` 暫存檔寫回主資料庫）：
    ```powershell
@@ -99,11 +101,11 @@
    Stop-Service aspia-router, aspia-relay
    ```
 2. **取得 Windows 原有檔案**（預設位於 `C:\ProgramData\aspia\`）：
-   - Router 資料庫：`router.db3`、`access_log.db3`、`email_queue.db3`，以及（Aspia 3.5.2+ 新增的）`sync/` 資料夾（Client 雲端同步資料庫）
+   - Router 資料庫：`router.db3`、`access_log.db3`、`email_queue.db3`，以及（`3.5.2+` 新增的）`sync/` 資料夾（Client 雲端同步資料庫）
    - Router 設定與金鑰：`router.conf`、`host.pub`、`relay.pub`（若檔案存在）
    - Relay 設定：`relay.conf`
    > ⚠️ **注意事項**：
-   > - 若原本為舊版 Aspia v2（`router.json` / `relay.json`），無法直接相容，請先升級至 v3。
+   > - 若原本為舊版 Aspia v2（`router.json` / `relay.json`），無法直接相容，請先升級至較新版本（v3 以上）。
    > - 請**不要**複製舊版 `2.x` 遺留的 `router.pub`、`host.ini`、`host_storage.ini`、`secure/`、`*.bak` 或 `logs/`（若原本沒有獨立 `relay.pub` 檔，可由 `relay.conf` 的 `[router] public_key` 自行匯出，或直接複製 `relay.conf` 即可）。
 3. **修改 `compose.yaml` 為本地目錄掛載（Bind Mount）或複製進具名磁碟區**：
    以下示範在 `compose.yaml` 旁邊建立 `./data/` 資料夾掛載：
@@ -219,16 +221,87 @@ cp .env.example .env
 # 2. 編輯 .env，至少填入 ASPIA_RELAY_PUBLIC_ADDRESS 與 IMAGE_PREFIX=aspia-local
 sed -i 's|^ASPIA_RELAY_PUBLIC_ADDRESS=.*|ASPIA_RELAY_PUBLIC_ADDRESS=你的公開IP或網域|' .env
 sed -i 's|^IMAGE_PREFIX=.*|IMAGE_PREFIX=aspia-local|' .env
-sed -i 's|^ASPIA_IMAGE_TAG=.*|ASPIA_IMAGE_TAG=3.5.2|' .env
+sed -i 's|^ASPIA_IMAGE_TAG=.*|ASPIA_IMAGE_TAG=3.6.1|' .env
 
 # 3. 使用 Docker Buildx 分別建置 router 與 relay 映像檔
-docker build --target router -t aspia-local/router:3.5.2 .
-docker build --target relay  -t aspia-local/relay:3.5.2 .
+docker build --target router -t aspia-local/router:3.6.1 .
+docker build --target relay  -t aspia-local/relay:3.6.1 .
 
 # 4. 啟動服務並檢視首次產生的 admin 密碼
 docker compose up -d
 docker compose logs -f aspia-router
 ```
+
+---
+
+### 範例 6：使用 Podman 與 Podman Quadlet 部署（AlmaLinux / RHEL / Fedora 適用）
+
+本專案內建符合 `podman-systemd.unit(5)` 最佳實踐的 [`quadlet/`](quadlet/) 單元設定，可由 `systemd` 原生管理服務生命週期與自動更新（支援 Rootful 與 Rootless，且完整處理 SELinux 標籤）。
+
+#### 步驟 1：複製 Quadlet 檔案並建立環境設定
+
+- **Rootful 模式（建議伺服器正式部署，使用 `/etc/containers/systemd/`）**：
+  ```bash
+  sudo mkdir -p /etc/containers/systemd
+  sudo cp quadlet/*.network quadlet/*.volume quadlet/*.container /etc/containers/systemd/
+  sudo cp quadlet/aspia.env.example /etc/containers/systemd/aspia.env
+  sudo chmod 600 /etc/containers/systemd/aspia.env
+  ```
+- **Rootless 模式（單一使用者隔離環境，使用 `~/.config/containers/systemd/`）**：
+  ```bash
+  mkdir -p ~/.config/containers/systemd
+  cp quadlet/*.network quadlet/*.volume quadlet/*.container ~/.config/containers/systemd/
+  cp quadlet/aspia.env.example ~/.config/containers/systemd/aspia.env
+  chmod 600 ~/.config/containers/systemd/aspia.env
+  # 允許使用者登出後仍常駐背景執行
+  loginctl enable-linger "$USER"
+  ```
+
+編輯 `aspia.env`，至少填入公開連線位址：
+```dotenv
+ASPIA_RELAY_PUBLIC_ADDRESS=aspia.example.com
+```
+
+#### 步驟 2：Dry-Run 語法驗證並啟動服務
+
+先使用 Podman Generator 驗證語法無誤後再重新載入 `systemd`：
+
+```bash
+# Rootful 驗證與啟動（若為 Rootless，請改用 /usr/lib/systemd/user-generators/podman-user-generator --user --dryrun 與 systemctl --user）
+sudo /usr/lib/systemd/system-generators/podman-system-generator --dryrun >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now aspia-router.service aspia-relay.service
+```
+
+> [!TIP]
+> 兩個 `.container` 單元皆啟用了 `Notify=healthy` 與 `Requires=aspia-router.service`，因此 `systemd` 會自動等 `aspia-router` 通過健康檢查後才啟動 `aspia-relay`。
+> 若使用 **Podman 5.0 以上版本**，也可依檔內註解開啟 `HealthStartupCmd=` 以加速啟動期偵測。
+
+#### 步驟 3：檢視日誌、健康狀態與啟用自動更新
+
+```bash
+# 檢視首次產生的 admin 密碼與 host.pub（Rootless 請去掉 sudo 並加上 --user）
+sudo journalctl -u aspia-router -u aspia-relay -n 50 --no-pager
+
+# 檢查容器健康狀態
+sudo podman ps
+
+# 啟用 Podman 自動檢查 GHCR 新版映像檔（含健康檢查失敗自動回滾）
+sudo systemctl enable --now podman-auto-update.timer
+```
+
+#### AlmaLinux / RHEL 補充注意項目
+
+- **SELinux 掛載標籤**：預設具名磁碟區已分別設定獨佔 `:Z`（`router-config`、`router-data`、`relay-config`）與共享 `:z` / `:ro,z`（`aspia-public-keys`）。若於 **Rootless 模式改用主機 Bind Mount**，請參考 `.container` 檔內註解取消 `# UserNS=keep-id:uid=1000,gid=1000` 或於 `Volume=` 加上 `:Z,U` 旗標。
+- **Firewalld 開放連接埠**：
+  ```bash
+  sudo firewall-cmd --zone=public --permanent --add-port=8061/tcp
+  sudo firewall-cmd --zone=public --permanent --add-port=8062/tcp
+  sudo firewall-cmd --zone=public --permanent --add-port=8065/udp
+  sudo firewall-cmd --zone=public --permanent --add-port=8070/tcp
+  sudo firewall-cmd --reload
+  ```
+- **Podman Compose 相容性**：若不需 Quadlet，亦可直接使用 `podman compose up -d` 執行根目錄的 [`compose.yaml`](compose.yaml)（SELinux Enforcing 主機若改為 Bind Mount 需自行於路徑後方加上 `:Z`）。
 
 ---
 
@@ -292,12 +365,14 @@ docker compose logs -f aspia-router
 
 - **排程檢查**：[`.github/workflows/auto-update.yml`](.github/workflows/auto-update.yml) 每天 UTC 03:00（台北時間 11:00）自動執行。
 - **雙重觸發條件**：
-  1. 官網穩定版通道 `https://aspia.org/updates/stable.json`（含對應版本 Manifest 的官方 `.deb` 下載路徑與 `sha256` 校驗碼，並以 `dchapyshev/aspia` GitHub Releases API 作為備援）發布新的 `3.x` 以上正式版（含未來大版本，排除 `draft` 與 `prerelease`）。
+  1. 官網穩定版通道 `https://aspia.org/updates/stable.json`（含對應版本 Manifest 的官方 `.deb` 下載路徑與 `sha256` 校驗碼，並以 `dchapyshev/aspia` GitHub Releases API 作為備援）發布新的正式穩定版（排除舊版 `2.x`、`draft` 與 `prerelease`）。
   2. `debian:stable-slim` (`linux/amd64`) 基底映像檔有大版本或安全更新（Manifest Digest 變動）。
-- **自動化流程**：偵測到更新時，先建立或更新 `chore/auto-update` 分支（同步修改 `VERSION` / `Dockerfile` / `.base-digest` / [`arcane/registry.json`](arcane/registry.json)）並自動開立 Pull Request（支援嘗試啟用 squash Auto-merge）→ 通過 `main` 分支 Ruleset 的 3 項必要檢查（Hadolint / ShellCheck、Release 資產解析、Compose 全新啟動與原地升級相容性煙霧測試、Trivy 掃描）並合併至 `main` 後 → [`build-and-publish.yml`](.github/workflows/build-and-publish.yml) 自動建置並推送含 SBOM 與 SLSA Provenance 的新映像檔至 GHCR，且建立對應的 GitHub Release；若手動觸發 `force_rebuild` 且無檔案異動，則直接重新建置與發布。
+- **自動化流程**：偵測到更新時，先建立或更新 `chore/auto-update` 分支（同步修改 `VERSION` / `Dockerfile` / `.base-digest` / [`arcane/registry.json`](arcane/registry.json)）並自動開立 Pull Request（支援嘗試啟用 squash Auto-merge）→ 通過 `main` 分支 Ruleset 的 3 項必要檢查（Hadolint / ShellCheck / Quadlet Dry-Run、Release 資產解析、Compose 全新啟動與原地升級相容性煙霧測試、Trivy 掃描）並合併至 `main` 後 → [`build-and-publish.yml`](.github/workflows/build-and-publish.yml) 自動建置並推送含 SBOM 與 SLSA Provenance 的新映像檔至 GHCR，且建立對應的 GitHub Release；若手動觸發 `force_rebuild` 且無檔案異動，則直接重新建置與發布。
 - **Dependabot 自動合併**：每週檢查 GitHub Actions SHA 更新所建立的群組 PR，會由 [`.github/workflows/dependabot-auto-merge.yml`](.github/workflows/dependabot-auto-merge.yml) 自動啟用 squash Auto-merge（仍須通過上述 3 項必要檢查才會合併）。
 - **全自動 PR 檢查權杖（選用）**：因 GitHub 預設會阻擋 `GITHUB_TOKEN` 開立的 PR 自動觸發 `pull_request` 工作流程，若希望每日自動 PR 不需手動「關閉後重開」即可自動執行檢查並啟用 Auto-merge，可於 **Settings → Secrets and variables → Actions** 建立 Fine-grained PAT Secret `AUTO_UPDATE_TOKEN`（僅需本儲存庫 `Contents: Read and write` 與 `Pull requests: Read and write` 權限）。
-- **搭配 Arcane Auto-Updater**：預設 Compose 追蹤 `:latest` 標籤並保留 `com.getarcaneapp.arcane.updater=true`，Arcane 就會在冷卻期後自動下載（pull）並重建容器（若不希望自動跨大版本，可將 `.env` 的 `ASPIA_IMAGE_TAG` 改為指定大版本如 `3`）。
+- **搭配 Arcane / Podman 自動更新**：
+  - **Arcane**：預設 Compose 追蹤 `:latest` 標籤並保留 `com.getarcaneapp.arcane.updater=true`，Arcane 就會在冷卻期後自動下載（pull）並重建容器（若不希望自動跨大版本，可將 `.env` 的 `ASPIA_IMAGE_TAG` 改為指定大版本如 `3`）。
+  - **Podman Quadlet**：單元檔已預設 `AutoUpdate=registry` 與 `Notify=healthy`，啟用 `podman-auto-update.timer` 後會自動偵測新版並於健康檢查失敗時自動回滾。
 
 ---
 
@@ -309,5 +384,5 @@ docker compose logs -f aspia-router
 
 ## 📄 授權條款
 
-- **本儲存庫原創檔案**：包含 [Dockerfile](Dockerfile)、[compose.yaml](compose.yaml)、`scripts/*.sh`、GitHub Actions 工作流程、說明文件與圖示資源，皆以 **[CC0 1.0 Universal](LICENSE)** 釋出至公眾領域。
+- **本儲存庫原創檔案**：包含 [Dockerfile](Dockerfile)、[compose.yaml](compose.yaml)、[`quadlet/*`](quadlet/)、`scripts/*.sh`、GitHub Actions 工作流程、說明文件與圖示資源，皆以 **[CC0 1.0 Universal](LICENSE)** 釋出至公眾領域。
 - **建置後之容器映像檔**：映像檔內所包含的上游 [Aspia](https://github.com/dchapyshev/aspia) 執行檔依循 **GPL-3.0-or-later** 授權條款，[Dockerfile](Dockerfile) 中的 `org.opencontainers.image.licenses` 標籤亦維持 `GPL-3.0-or-later`；基底作業系統 Debian 套件則依循各自之原授權條款。

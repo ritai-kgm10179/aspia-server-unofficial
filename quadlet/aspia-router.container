@@ -1,0 +1,67 @@
+[Unit]
+Description=Aspia Router 伺服器（含內建 STUN）
+Documentation=https://aspia.org/docs/router
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+# 使用完整 Registry 路徑以支援 Podman AutoUpdate=registry 自動更新
+Image=ghcr.io/ritai-kgm10179/aspia-server-unofficial/router:latest
+ContainerName=aspia-router
+AutoUpdate=registry
+Network=aspia.network
+
+# 讀取與本單元檔案同目錄下的 aspia.env（同時相容 Rootful 與 Rootless）
+EnvironmentFile=./aspia.env
+
+# 最小權限與安全強化設定
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+Tmpfs=/tmp
+Tmpfs=/var/log/aspia
+
+# 若於 Rootless 模式改用主機 Bind Mount，建議取消註解下方 UserNS 或於掛載選項加上 :Z,U
+# UserNS=keep-id:uid=1000,gid=1000
+
+# 連接埠對應（Host、Client 與 STUN）
+PublishPort=8061:8061/tcp
+PublishPort=8062:8062/tcp
+PublishPort=8065:8065/udp
+# 若要連接外部主機上的獨立 Relay，請取消註解下方 8063 連接埠：
+# PublishPort=8063:8063/tcp
+
+# 預設採用具名磁碟區與 SELinux 標籤（獨佔使用 :Z，共用金鑰使用 :z）
+Volume=aspia-router-config.volume:/etc/aspia:Z
+Volume=aspia-router-data.volume:/var/lib/aspia:Z
+Volume=aspia-public-keys.volume:/run/aspia-keys:z
+
+# 若改用主機本地目錄掛載（Bind Mount），可改為如下路徑（Rootless 請改用 :Z,U）：
+# Volume=/opt/aspia/data/router-config:/etc/aspia:Z
+# Volume=/opt/aspia/data/router-data:/var/lib/aspia:Z
+
+# 顯式宣告被動式健康檢查並結合 Notify=healthy，讓相依服務等待 Router 就緒
+HealthCmd=/usr/local/bin/healthcheck.sh router
+HealthInterval=30s
+HealthTimeout=5s
+HealthStartPeriod=15s
+HealthRetries=3
+HealthOnFailure=kill
+Notify=healthy
+
+# 若確認主機為 Podman 5.0 以上版本，可選填啟用更密集的啟動期健康檢查：
+# HealthStartupCmd=/usr/local/bin/healthcheck.sh router
+# HealthStartupInterval=2s
+# HealthStartupTimeout=5s
+# HealthStartupRetries=30
+
+LogDriver=journald
+
+[Service]
+# 搭配 Notify=healthy 時拉長啟動逾時，避免首次下載（pull）映像檔時遭 systemd 提前終止
+TimeoutStartSec=300
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target default.target

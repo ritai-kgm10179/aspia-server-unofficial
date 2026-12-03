@@ -1,0 +1,6 @@
+[Unit]
+Description=Aspia 內部通訊網路
+
+[Network]
+# 建立獨立網路以啟用 aardvark-dns，讓 aspia-relay 可解析 aspia-router 主機名稱
+NetworkName=aspia-net

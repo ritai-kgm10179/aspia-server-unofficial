@@ -59,6 +59,38 @@ jobs:
       - name: Lint shell scripts with ShellCheck
         run: shellcheck -S warning scripts/*.sh
 
+      - name: Validate Podman Quadlet units
+        run: |
+          set -euo pipefail
+
+          gen="/usr/lib/systemd/system-generators/podman-system-generator"
+          if [ ! -x "$gen" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends podman
+          fi
+
+          rm -rf /tmp/quadlet-check
+          mkdir -p /tmp/quadlet-check
+          cp quadlet/*.network quadlet/*.volume quadlet/*.container /tmp/quadlet-check/
+          cp quadlet/aspia.env.example /tmp/quadlet-check/aspia.env
+
+          QUADLET_UNIT_DIRS=/tmp/quadlet-check "$gen" --dryrun > /tmp/quadlet.out 2> /tmp/quadlet.err || {
+            cat /tmp/quadlet.err >&2 || true
+            exit 1
+          }
+
+          if [ -s /tmp/quadlet.err ]; then
+            cat /tmp/quadlet.err >&2
+            if grep -Eiq 'error|unsupported|failed' /tmp/quadlet.err; then
+              exit 1
+            fi
+          fi
+
+          grep -q 'aspia-network.service' /tmp/quadlet.out
+          grep -q 'aspia-router.service' /tmp/quadlet.out
+          grep -q 'aspia-relay.service' /tmp/quadlet.out
+          echo "Quadlet dry-run validation succeeded."
+
   resolve:
     name: Resolve Aspia v3 Release Assets
     runs-on: ubuntu-latest

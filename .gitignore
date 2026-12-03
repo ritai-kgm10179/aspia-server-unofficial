@@ -1,4 +1,5 @@
 .env
+quadlet/aspia.env
 data/
 *.db3
 *.conf

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Aspia v3 容器共用的日誌輸出、權限降級與 POSIX INI 設定檔讀寫函式庫。
+# Aspia 容器共用的日誌輸出、權限降級與 POSIX INI 設定檔讀寫函式庫。
 
 log_info() {
   printf '%s [INFO] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*"
