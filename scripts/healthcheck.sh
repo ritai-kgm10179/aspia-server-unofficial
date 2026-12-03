@@ -52,7 +52,7 @@ esac
 hex_port="$(printf '%04X' "$port")"
 listening="0"
 
-# 檢查 /proc/net/tcp 與 /proc/net/tcp6 中是否有狀態為 0A (TCP_LISTEN) 的目標連接埠
+# 檢查 /proc/net/tcp 與 /proc/net/tcp6 中是否有處於監聽狀態 0A 的目標連接埠
 for proc_net in /proc/net/tcp /proc/net/tcp6; do
   if [ -r "$proc_net" ]; then
     if awk -v hex="$hex_port" '

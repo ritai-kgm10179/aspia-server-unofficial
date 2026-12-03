@@ -18,13 +18,14 @@ EnvironmentFile=./aspia.env
 ReadOnly=true
 DropCapability=all
 NoNewPrivileges=true
+PidsLimit=128
 Tmpfs=/tmp
 Tmpfs=/var/log/aspia
 
-# 若於 Rootless 模式改用主機 Bind Mount，建議取消註解下方 UserNS 或於掛載選項加上 :Z,U
+# 若於 Rootless 模式改用主機本地目錄掛載，建議取消註解下方 UserNS 或於掛載選項加上 :Z,U
 # UserNS=keep-id:uid=1000,gid=1000
 
-# 連接埠對應（Host、Client 與 STUN）
+# 連接埠對應：Host、Client 與 STUN
 PublishPort=8061:8061/tcp
 PublishPort=8062:8062/tcp
 PublishPort=8065:8065/udp
@@ -36,7 +37,7 @@ Volume=aspia-router-config.volume:/etc/aspia:Z
 Volume=aspia-router-data.volume:/var/lib/aspia:Z
 Volume=aspia-public-keys.volume:/run/aspia-keys:z
 
-# 若改用主機本地目錄掛載（Bind Mount），可改為如下路徑（Rootless 請改用 :Z,U）：
+# 若改用主機本地目錄掛載，可改為如下路徑（Rootless 請改用 :Z,U）：
 # Volume=/opt/aspia/data/router-config:/etc/aspia:Z
 # Volume=/opt/aspia/data/router-data:/var/lib/aspia:Z
 
@@ -58,7 +59,7 @@ Notify=healthy
 LogDriver=journald
 
 [Service]
-# 搭配 Notify=healthy 時拉長啟動逾時，避免首次下載（pull）映像檔時遭 systemd 提前終止
+# 搭配 Notify=healthy 時拉長啟動逾時，避免首次下載映像檔時遭 systemd 提前終止
 TimeoutStartSec=300
 Restart=on-failure
 RestartSec=5s

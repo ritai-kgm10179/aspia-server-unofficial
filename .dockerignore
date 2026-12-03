@@ -11,5 +11,6 @@ compose.yaml
 arcane/
 assets/
 quadlet/
+tests/
 VERSION
 .base-digest
