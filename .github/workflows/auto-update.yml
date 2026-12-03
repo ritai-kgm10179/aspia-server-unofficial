@@ -40,6 +40,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -79,6 +81,7 @@ jobs:
                 -H "Authorization: Bearer ${GH_TOKEN}" \
                 "https://api.github.com/repos/dchapyshev/aspia/releases?per_page=30" \
                 -o /tmp/releases.json
+              # shellcheck disable=SC2016
               tag_name="$(jq -er --arg ver "$req_ver" '
                 [ .[]
                   | select(.tag_name == ("v" + $ver) or .tag_name == $ver)
@@ -209,6 +212,7 @@ jobs:
           printf '%s\n' "$BASE_DIGEST" > .base-digest
           sed -i -E "s/^ARG ASPIA_VERSION=.*/ARG ASPIA_VERSION=${LATEST_VERSION}/" Dockerfile
           if [ "$VERSION_CHANGED" = "true" ] && [ -f arcane/registry.json ]; then
+            # shellcheck disable=SC2016
             jq --arg ver "$LATEST_VERSION" '.templates[0].version = $ver' arcane/registry.json > /tmp/registry.json
             mv /tmp/registry.json arcane/registry.json
           fi

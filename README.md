@@ -367,7 +367,7 @@ sudo systemctl enable --now podman-auto-update.timer
 - **雙重觸發條件**：
   1. 官網穩定版通道 `https://aspia.org/updates/stable.json`（含對應版本 Manifest 的官方 `.deb` 下載路徑與 `sha256` 校驗碼，並以 `dchapyshev/aspia` GitHub Releases API 作為備援）發布新的正式穩定版（排除舊版 `2.x`、`draft` 與 `prerelease`）。
   2. `debian:stable-slim` (`linux/amd64`) 基底映像檔有大版本或安全更新（Manifest Digest 變動）。
-- **自動化流程**：偵測到更新時，先建立或更新 `chore/auto-update` 分支（同步修改 `VERSION` / `Dockerfile` / `.base-digest` / [`arcane/registry.json`](arcane/registry.json)）並自動開立 Pull Request（支援嘗試啟用 squash Auto-merge）→ 通過 `main` 分支 Ruleset 的 3 項必要檢查（Hadolint / ShellCheck / Quadlet Dry-Run、Release 資產解析、Compose 全新啟動與原地升級相容性煙霧測試、Trivy 掃描）並合併至 `main` 後 → [`build-and-publish.yml`](.github/workflows/build-and-publish.yml) 自動建置並推送含 SBOM 與 SLSA Provenance 的新映像檔至 GHCR，且建立對應的 GitHub Release；若手動觸發 `force_rebuild` 且無檔案異動，則直接重新建置與發布。
+- **自動化流程**：偵測到更新時，先建立或更新 `chore/auto-update` 分支（同步修改 `VERSION` / `Dockerfile` / `.base-digest` / [`arcane/registry.json`](arcane/registry.json)）並自動開立 Pull Request（支援嘗試啟用 squash Auto-merge）→ 通過 `main` 分支 Ruleset 的 3 項必要檢查（Hadolint / ShellCheck / `actionlint` / 腳本單元測試 / Quadlet Dry-Run、Release 資產解析、Compose 全新啟動、原地升級相容性與 Podman 實跑煙霧測試、Trivy 掃描）並合併至 `main` 後 → [`build-and-publish.yml`](.github/workflows/build-and-publish.yml) 自動建置並推送含 SBOM 與 SLSA Provenance 的新映像檔至 GHCR，且建立對應的 GitHub Release；若手動觸發 `force_rebuild` 且無檔案異動，則直接重新建置與發布。
 - **Dependabot 自動合併**：每週檢查 GitHub Actions SHA 更新所建立的群組 PR，會由 [`.github/workflows/dependabot-auto-merge.yml`](.github/workflows/dependabot-auto-merge.yml) 自動啟用 squash Auto-merge（仍須通過上述 3 項必要檢查才會合併）。
 - **全自動 PR 檢查權杖（選用）**：因 GitHub 預設會阻擋 `GITHUB_TOKEN` 開立的 PR 自動觸發 `pull_request` 工作流程，若希望每日自動 PR 不需手動「關閉後重開」即可自動執行檢查並啟用 Auto-merge，可於 **Settings → Secrets and variables → Actions** 建立 Fine-grained PAT Secret `AUTO_UPDATE_TOKEN`（僅需本儲存庫 `Contents: Read and write` 與 `Pull requests: Read and write` 權限）。
 - **搭配 Arcane / Podman 自動更新**：
@@ -384,5 +384,5 @@ sudo systemctl enable --now podman-auto-update.timer
 
 ## 📄 授權條款
 
-- **本儲存庫原創檔案**：包含 [Dockerfile](Dockerfile)、[compose.yaml](compose.yaml)、[`quadlet/*`](quadlet/)、`scripts/*.sh`、GitHub Actions 工作流程、說明文件與圖示資源，皆以 **[CC0 1.0 Universal](LICENSE)** 釋出至公眾領域。
+- **本儲存庫原創檔案**：包含 [Dockerfile](Dockerfile)、[compose.yaml](compose.yaml)、[`quadlet/*`](quadlet/)、`scripts/*.sh`、`tests/*.sh`、GitHub Actions 工作流程、說明文件與圖示資源，皆以 **[CC0 1.0 Universal](LICENSE)** 釋出至公眾領域。
 - **建置後之容器映像檔**：映像檔內所包含的上游 [Aspia](https://github.com/dchapyshev/aspia) 執行檔依循 **GPL-3.0-or-later** 授權條款，[Dockerfile](Dockerfile) 中的 `org.opencontainers.image.licenses` 標籤亦維持 `GPL-3.0-or-later`；基底作業系統 Debian 套件則依循各自之原授權條款。

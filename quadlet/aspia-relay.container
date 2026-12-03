@@ -21,6 +21,7 @@ Environment=ASPIA_ROUTER_PORT=8063
 ReadOnly=true
 DropCapability=all
 NoNewPrivileges=true
+PidsLimit=128
 Tmpfs=/tmp
 Tmpfs=/var/log/aspia
 

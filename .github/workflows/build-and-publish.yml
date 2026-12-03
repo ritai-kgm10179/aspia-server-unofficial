@@ -50,6 +50,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Lint Dockerfile with Hadolint
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
@@ -57,7 +59,25 @@ jobs:
           dockerfile: Dockerfile
 
       - name: Lint shell scripts with ShellCheck
-        run: shellcheck -S warning scripts/*.sh
+        run: shellcheck -S warning scripts/*.sh tests/*.sh
+
+      - name: Run shell unit tests
+        run: sh tests/test-scripts.sh
+
+      - name: Lint GitHub Actions workflows with actionlint
+        run: |
+          set -euo pipefail
+
+          curl -fsSL \
+            "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" \
+            -o /tmp/actionlint.tar.gz
+          printf '%s  /tmp/actionlint.tar.gz\n' \
+            '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8' \
+            | sha256sum -c -
+          rm -rf /tmp/actionlint
+          mkdir -p /tmp/actionlint
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp/actionlint actionlint
+          /tmp/actionlint/actionlint -color
 
       - name: Validate Podman Quadlet units
         run: |
@@ -106,6 +126,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Resolve Aspia release metadata and .deb URLs
         id: meta
@@ -171,6 +193,7 @@ jobs:
                 ][0]
               ' /tmp/releases.json > /tmp/release.json
             else
+              # shellcheck disable=SC2016
               jq -e --arg ver "$req_ver" '
                 [ .[]
                   | select(.tag_name == ("v" + $ver) or .tag_name == $ver)
@@ -220,6 +243,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -377,10 +402,115 @@ jobs:
           [ "$(docker exec aspia-router cat /etc/aspia/relay.pub)" = "$prev_relay_pub" ]
           [ "$(docker exec aspia-relay cat /run/aspia-keys/relay.pub)" = "$prev_relay_pub" ]
           docker exec aspia-router test -s /var/lib/aspia/router.db3
-          docker exec aspia-router sh -c '. /usr/local/lib/aspia/lib-ini.sh && [ "$(ini_get /etc/aspia/router.conf smtp port)" = "2525" ]'
+          [ "$(docker exec aspia-router sh -c '. /usr/local/lib/aspia/lib-ini.sh && ini_get /etc/aspia/router.conf smtp port')" = "2525" ]
           docker exec aspia-router grep -qx '# upgrade-smoke-marker' /etc/aspia/router.conf
 
           echo "Upgrade compatibility smoke test passed (${prev_prefix}:latest -> aspia-local:test)."
+
+      - name: Run Podman runtime smoke test
+        run: |
+          set -euo pipefail
+
+          if ! command -v podman >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends podman
+          fi
+
+          cleanup_podman() {
+            rc=$?
+            if [ "$rc" -ne 0 ]; then
+              echo "=== Podman Smoke Test Failure Diagnostics ==="
+              sudo podman ps -a || true
+              echo "=== Podman Router Logs ==="
+              sudo podman logs aspia-pt-router 2>&1 | sed -E 's/(Password:[[:space:]]*).*/\1[REDACTED]/g' || true
+              echo "=== Podman Relay Logs ==="
+              sudo podman logs aspia-pt-relay 2>&1 || true
+            fi
+            sudo podman rm -f -t 2 aspia-pt-relay aspia-pt-router >/dev/null 2>&1 || true
+            sudo podman volume rm -f aspia-pt-router-cfg aspia-pt-router-data aspia-pt-keys aspia-pt-relay-cfg >/dev/null 2>&1 || true
+            sudo podman network rm -f aspia-pt-net >/dev/null 2>&1 || true
+          }
+          trap cleanup_podman EXIT
+
+          wait_podman_healthy() {
+            cname="$1"
+            deadline=$((SECONDS + 60))
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              if sudo podman healthcheck run "$cname" >/dev/null 2>&1; then
+                echo "Podman container ${cname} is healthy."
+                return 0
+              fi
+              sleep 2
+            done
+            echo "Podman container ${cname} failed healthcheck within timeout." >&2
+            sudo podman healthcheck run "$cname" || true
+            return 1
+          }
+
+          router_img="$(docker save aspia-local/router:test | sudo podman load | sed -n 's/^Loaded image[^:]*: //p' | tail -n 1)"
+          relay_img="$(docker save aspia-local/relay:test | sudo podman load | sed -n 's/^Loaded image[^:]*: //p' | tail -n 1)"
+          [ -n "$router_img" ] && [ -n "$relay_img" ]
+
+          sudo podman network create aspia-pt-net >/dev/null
+          sudo podman volume create aspia-pt-router-cfg >/dev/null
+          sudo podman volume create aspia-pt-router-data >/dev/null
+          sudo podman volume create aspia-pt-keys >/dev/null
+          sudo podman volume create aspia-pt-relay-cfg >/dev/null
+
+          sudo podman run -d --name aspia-pt-router \
+            --network aspia-pt-net \
+            --network-alias aspia-router \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --pids-limit=128 \
+            --tmpfs /tmp \
+            --tmpfs /var/log/aspia \
+            -v aspia-pt-router-cfg:/etc/aspia \
+            -v aspia-pt-router-data:/var/lib/aspia \
+            -v aspia-pt-keys:/run/aspia-keys \
+            --health-cmd="/usr/local/bin/healthcheck.sh router" \
+            "$router_img" >/dev/null
+
+          wait_podman_healthy aspia-pt-router
+
+          sudo podman run -d --name aspia-pt-relay \
+            --network aspia-pt-net \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --pids-limit=128 \
+            --tmpfs /tmp \
+            --tmpfs /var/log/aspia \
+            -e ASPIA_ROUTER_ADDRESS=aspia-router \
+            -e ASPIA_RELAY_PUBLIC_ADDRESS=127.0.0.1 \
+            -v aspia-pt-relay-cfg:/etc/aspia \
+            -v aspia-pt-keys:/run/aspia-keys:ro \
+            --health-cmd="/usr/local/bin/healthcheck.sh relay" \
+            "$relay_img" >/dev/null
+
+          wait_podman_healthy aspia-pt-relay
+
+          # 驗證 Podman 下最小權限、唯讀檔案系統與金鑰隔離
+          [ "$(sudo podman exec aspia-pt-router id -u)" = "1000" ]
+          [ "$(sudo podman exec aspia-pt-relay id -u)" = "1000" ]
+          sudo podman exec aspia-pt-router sh -c '! touch /etc/aspia_ro_probe 2>/dev/null'
+          sudo podman exec aspia-pt-relay sh -c '! test -e /etc/aspia/router.conf && ! test -e /var/lib/aspia/router.db3'
+
+          pt_host_pub="$(sudo podman exec aspia-pt-router cat /etc/aspia/host.pub)"
+          pt_relay_pub="$(sudo podman exec aspia-pt-router cat /etc/aspia/relay.pub)"
+          [ -n "$pt_host_pub" ] && [ -n "$pt_relay_pub" ]
+
+          # 驗證重啟後公鑰與資料庫完整保留且健康檢查再次通過
+          sudo podman restart aspia-pt-router aspia-pt-relay >/dev/null
+          wait_podman_healthy aspia-pt-router
+          wait_podman_healthy aspia-pt-relay
+
+          [ "$(sudo podman exec aspia-pt-router cat /etc/aspia/host.pub)" = "$pt_host_pub" ]
+          [ "$(sudo podman exec aspia-pt-router cat /etc/aspia/relay.pub)" = "$pt_relay_pub" ]
+          [ "$(sudo podman exec aspia-pt-relay cat /run/aspia-keys/relay.pub)" = "$pt_relay_pub" ]
+          sudo podman exec aspia-pt-router test -s /var/lib/aspia/router.db3
+          echo "Podman runtime smoke test passed."
 
       - name: Scan Router image with Trivy (table)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -449,6 +579,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -502,6 +634,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Create GitHub Release for new version
         env:
@@ -520,10 +654,17 @@ jobs:
           tag="v${RESOLVED_VERSION}"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             repo_lower="$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+            printf '%s\n' \
+              "Automated release tracking upstream [dchapyshev/aspia ${tag}](https://github.com/dchapyshev/aspia/releases/tag/${tag}) on \`debian:stable-slim\` (\`${base_digest}\`)." \
+              "" \
+              "### Container Images" \
+              "- \`ghcr.io/${repo_lower}/router:${RESOLVED_VERSION}\`" \
+              "- \`ghcr.io/${repo_lower}/relay:${RESOLVED_VERSION}\`" \
+              > /tmp/release-notes.md
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
               --title "Aspia Docker Server ${tag}" \
-              --notes "$(printf 'Automated release tracking upstream [dchapyshev/aspia %s](https://github.com/dchapyshev/aspia/releases/tag/%s) on `debian:stable-slim` (`%s`).\n\n### Container Images\n- `ghcr.io/%s/router:%s`\n- `ghcr.io/%s/relay:%s`' "$tag" "$tag" "$base_digest" "$repo_lower" "$RESOLVED_VERSION" "$repo_lower" "$RESOLVED_VERSION")"
+              --notes-file /tmp/release-notes.md
           else
             echo "GitHub Release ${tag} already exists; skipping."
           fi

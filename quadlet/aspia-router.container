@@ -18,6 +18,7 @@ EnvironmentFile=./aspia.env
 ReadOnly=true
 DropCapability=all
 NoNewPrivileges=true
+PidsLimit=128
 Tmpfs=/tmp
 Tmpfs=/var/log/aspia
 

@@ -17,6 +17,7 @@ services:
     container_name: aspia-router
     restart: unless-stopped
     read_only: true
+    pids_limit: 128
     cap_drop:
       - ALL
     security_opt:
@@ -70,6 +71,7 @@ services:
       aspia-router:
         condition: service_healthy
     read_only: true
+    pids_limit: 128
     cap_drop:
       - ALL
     security_opt:
