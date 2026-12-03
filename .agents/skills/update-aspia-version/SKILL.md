@@ -1,16 +1,16 @@
 ---
 name: update-aspia-version
 description: >-
-  當使用者要求檢查、升級或指定 Aspia v3 版本（或驗證自動化更新工作流程）時使用此技能。
+  當使用者要求檢查、升級或指定 Aspia 版本（或驗證自動化更新工作流程）時使用此技能。
   涵蓋上游套件確認、VERSION 與 Dockerfile 同步、設定變更檢查及發布觸發流程。
 ---
 
-# 更新 Aspia v3 版本
+# 更新 Aspia 版本
 
 ## 執行步驟
 
 1. **確認上游版本與 `.deb` 資產**
-   - 優先查詢官網穩定版通道 `https://aspia.org/updates/stable.json` 與 `https://aspia.org/updates/versions/<版本>.json`（取得 `.deb` 下載網址與官方 `sha256` 校驗碼）；若官網尚未收錄或需查詢備援來源，再查詢 `https://api.github.com/repos/dchapyshev/aspia/releases`，確認目標 `3.x` 以上（含未來大版本）非草稿、非預先發布版本同時具備 `aspia-router-*-(x86_64|amd64).deb` 與 `aspia-relay-*-(x86_64|amd64).deb`。
+   - 優先查詢官網穩定版通道 `https://aspia.org/updates/stable.json` 與 `https://aspia.org/updates/versions/<版本>.json`（取得 `.deb` 下載網址與官方 `sha256` 校驗碼）；若官網尚未收錄或需查詢備援來源，再查詢 `https://api.github.com/repos/dchapyshev/aspia/releases`，確認目標正式版（排除 `2.x` 以下舊版、草稿與預先發布版本）同時具備 `aspia-router-*-(x86_64|amd64).deb` 與 `aspia-relay-*-(x86_64|amd64).deb`。
    - 確認上游發布說明（`https://aspia.org/changelog`）是否有新增或異動 `router.conf`、`relay.conf` 鍵值或預設連接埠。
 
 2. **同步版號檔案**

@@ -10,7 +10,7 @@ description: >-
 ## 本機檢查步驟（Windows / Linux 通用）
 
 1. **換行字元與編碼檢查**
-   - 確認所有文字檔（`scripts/*.sh`、`Dockerfile`、`compose.yaml`、`.github/workflows/*.yml`、`VERSION`、`.base-digest`、`README.md`、`AGENTS.md`、`.agents/skills/*/SKILL.md`）皆使用純 LF（`\n`），無 CR（`\r`）字元。
+   - 確認所有文字檔（`scripts/*.sh`、`Dockerfile`、`compose.yaml`、`quadlet/*`、`.github/workflows/*.yml`、`VERSION`、`.base-digest`、`README.md`、`AGENTS.md`、`.agents/skills/*/SKILL.md`）皆使用純 LF（`\n`），無 CR（`\r`）字元。
 
 2. **設定檔與工具指令標記檢查**
    - 使用 `ConvertFrom-Json`（PowerShell）或 `jq` 驗證 `arcane/template.json` 為合法 JSON。
@@ -25,4 +25,5 @@ description: >-
 
 1. 執行 `hadolint Dockerfile` 與 `shellcheck -S warning scripts/*.sh`。
 2. 執行 `docker compose config -q` 驗證 Compose 語法。
-3. 依 `.github/workflows/build-and-publish.yml` 的煙霧測試流程建置 `router` 與 `relay` 映像檔，啟動後驗證兩者皆為 `healthy`、PID 1 為非特權使用者 `1000`、根檔案系統為唯讀，且 Relay 無法讀取 `router.conf` 與 `router.db3`。
+3. 使用 `podman-system-generator --dryrun`（搭配 `QUADLET_UNIT_DIRS`）驗證 `quadlet/*` 單元檔語法與服務產生結果。
+4. 依 `.github/workflows/build-and-publish.yml` 的煙霧測試流程建置 `router` 與 `relay` 映像檔，啟動後驗證兩者皆為 `healthy`、PID 1 為非特權使用者 `1000`、根檔案系統為唯讀，且 Relay 無法讀取 `router.conf` 與 `router.db3`。

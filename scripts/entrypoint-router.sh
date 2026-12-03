@@ -1,5 +1,5 @@
 #!/bin/sh
-# Aspia v3 Router 容器啟動腳本：負責首次初始化、公開金鑰複製與環境變數同步。
+# Aspia Router 容器啟動腳本：負責首次初始化、公開金鑰複製與環境變數同步。
 set -eu
 
 # shellcheck source=/usr/local/lib/aspia/lib-ini.sh

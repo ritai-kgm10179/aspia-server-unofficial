@@ -1,4 +1,4 @@
-# 支援 Arcane 管理的 Aspia v3（Router + Relay）Docker Compose 設定
+# 支援 Docker / Arcane / Podman Compose 管理的 Aspia（Router + Relay）Compose 設定
 # 官方文件：https://aspia.org/docs/
 
 x-arcane:

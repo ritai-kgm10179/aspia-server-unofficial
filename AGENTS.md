@@ -14,9 +14,10 @@
 
 ## 2. 語言與文件規範
 
-- **正體中文臺灣地區用語**：所有文件（`README.md`、`AGENTS.md`、`.agents/skills/`）、註解（`.yml`、`.sh`、`Dockerfile`、`compose.yaml`、`.env.example`）與對話回覆，一律使用**正體中文臺灣地區用語**。
+- **正體中文臺灣地區用語**：所有文件（`README.md`、`AGENTS.md`、`.agents/skills/`）、註解（`.yml`、`.sh`、`Dockerfile`、`compose.yaml`、`.env.example`、`quadlet/*`）與對話回覆，一律使用**正體中文臺灣地區用語**。
   - 標準對照詞彙：`映像檔`、`連接埠`、`伺服器`、`資料庫`、`預設`、`設定`、`儲存庫`、`公開 IP`、`內部網路`、`下載（pull）`、`端對端`、`檢視`、`推送`、`發布`、`登入`、`註解`、`逾時`、`執行`、`即時`、`弱點掃描`、`相依套件`。
 - **工具指令標記保護**：不得改動工具解析專用的註解標記，包含 `Dockerfile` 的 `# syntax=docker/dockerfile:1.7`、`# hadolint ignore=DL3008` 與腳本內的 `# shellcheck source=...`。
+- **版本命名原則**：文件、註解與說明不得過度強調或侷限於 `Aspia v3`（僅保留技術上必要的版號描述，例如 Ruleset 工作名稱 `Resolve Aspia v3 Release Assets`、Arcane 範本 `id: "aspia-server-v3"` 與舊版 `2.x` 不相容提示）。
 
 ## 3. 程式碼與格式規範
 
@@ -32,6 +33,7 @@
 - 預設開啟 `ASPIA_LOG_TO_STDOUT=1`、`ASPIA_LOG_TO_FILE=0`，確保日誌即時輸出至 Arcane Logs。
 - 維持 `ASPIA_MANAGE_CONFIG` 雙模式：預設 `true` 只同步環境變數對應欄位（保留 `[smtp]` 等手動區段）；設為 `false` 時完全不修改 `.conf` 檔。
 - [scripts/healthcheck.sh](scripts/healthcheck.sh) 須維持被動式檢查（讀取 `/proc/1/comm` 與 `/proc/net/tcp*`），且優先從實際 `.conf` 讀取連接埠。
+- **Podman 與 Quadlet 相容性**：維持 `quadlet/` 單元檔同時相容 Rootful 與 Rootless、保留 SELinux 標籤區分（獨佔 `:Z`、共用金鑰 `:z` / `:ro,z`）、`AutoUpdate=registry`、`Notify=healthy` 與自訂網路（`aardvark-dns`），並通過 CI 的 `podman-system-generator --dryrun` 驗證。
 
 ## 5. 版號、機密資料與授權邊界
 

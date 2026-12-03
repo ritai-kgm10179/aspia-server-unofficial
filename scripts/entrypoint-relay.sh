@@ -1,5 +1,5 @@
 #!/bin/sh
-# Aspia v3 Relay 容器啟動腳本：負責初始化、自動載入 Router 公鑰與環境變數同步。
+# Aspia Relay 容器啟動腳本：負責初始化、自動載入 Router 公鑰與環境變數同步。
 set -eu
 
 # shellcheck source=/usr/local/lib/aspia/lib-ini.sh

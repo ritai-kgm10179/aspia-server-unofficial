@@ -10,5 +10,6 @@ compose.yaml
 .env*
 arcane/
 assets/
+quadlet/
 VERSION
 .base-digest

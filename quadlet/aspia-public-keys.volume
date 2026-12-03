@@ -1,0 +1,5 @@
+[Unit]
+Description=Aspia Router 與 Relay 共用公開金鑰磁碟區
+
+[Volume]
+VolumeName=aspia-public-keys
