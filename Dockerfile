@@ -3,7 +3,7 @@
 ARG ASPIA_VERSION=3.6.1
 
 # ==============================================================================
-# 階段 1：下載並驗證官方 Aspia Debian (.deb) 安裝套件
+# 階段 1：下載並驗證官方 Aspia .deb 安裝套件
 # ==============================================================================
 FROM debian:stable-slim AS fetcher
 
@@ -82,7 +82,7 @@ RUN --mount=type=secret,id=github_token \
     dpkg-deb --info /downloads/aspia-relay.deb >/dev/null
 
 # ==============================================================================
-# 階段 2：共用的最小化穩定版 Debian (stable-slim) 執行時期基底映像檔
+# 階段 2：共用的最小化穩定版 debian:stable-slim 執行時期基底映像檔
 # ==============================================================================
 FROM debian:stable-slim AS base-runtime
 

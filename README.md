@@ -5,7 +5,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/ritai-kgm10179/aspia-server-unofficial)](https://github.com/ritai-kgm10179/aspia-server-unofficial/releases/latest)
 [![License](https://img.shields.io/github/license/ritai-kgm10179/aspia-server-unofficial)](LICENSE)
 
-專為 **GitHub Container Registry (GHCR)**、**[Arcane](https://getarcane.app/)** 與 **Podman Quadlet (`systemd`)** 管理的非官方 **Aspia** 容器映像檔、Compose 堆疊（Stack）與單元範本，採用最新最小化穩定版 **Debian (`debian:stable-slim`)** 建置，並內建**每日自動檢查版本與安全更新並重新發布映像檔**的 GitHub Actions 工作流程。
+專為 **GHCR**、**[Arcane](https://getarcane.app/)** 與 **Podman Quadlet** 管理的非官方 **Aspia** 容器映像檔、Compose 堆疊與單元範本，採用最新最小化穩定版 `debian:stable-slim` 建置，並內建**每日自動檢查版本與安全更新並重新發布映像檔**的 GitHub Actions 工作流程。
 
 > [!WARNING]
 > **免責聲明**：本專案由 AI 服務產製，非 Aspia 官方維護專案；部署於正式環境前請自行審閱所有腳本與設定，使用請自負風險。
@@ -14,16 +14,16 @@
 
 ## ✨ 設計特色
 
-- **最新最小化基底 OS (`debian:stable-slim`)**：隨 Debian 官方穩定版自動追蹤大版本與安全更新，直接安裝官方釋出的 Aspia `.deb` 原生套件並驗證官方 SHA-256 校驗碼，兼具最小攻擊面（Arcane / Trivy 弱點掃描友善）與完整相容性。
+- **最新最小化基底系統 `debian:stable-slim`**：隨 Debian 官方穩定版自動追蹤大版本與安全更新，直接安裝官方釋出的 Aspia `.deb` 原生套件並驗證官方 SHA-256 校驗碼，兼具最小攻擊面與完整相容性。
 - **單一容器單一服務架構**：將 `aspia_router`（內含 STUN）與 `aspia_relay` 拆分為獨立的 `router` 與 `relay` 映像檔，符合 OCI 容器最佳實踐，也能各自擴展或單獨部署外部 Relay。
-- **安全強化 (Hardened by Default)**：
+- **預設安全強化**：
   - 非特權使用者 `aspia` (`UID/GID 1000`) 執行，支援 `PUID`/`PGID` 透過 `setpriv` 降權。
   - `read_only: true` 唯讀根檔案系統、`cap_drop: [ALL]`、`no-new-privileges:true`。
   - **最小權限金鑰共享**：Router 僅將公開金鑰（`host.pub`、`relay.pub`）複製到 `/run/aspia-keys`，Relay 以 `:ro` 唯讀掛載自動讀取，完全無法存取 `router.conf` 或 `router.db3`。
 - **Arcane 原生整合**：
   - 內建 `x-arcane` 與 `com.getarcaneapp.arcane.*` 標籤（圖示、文件連結、Auto-Updater 延遲設定）。
-  - 所有日誌透過 `ASPIA_LOG_TO_STDOUT=1` 直接輸出至 stdout，可在 Arcane Logs 即時檢視。
-  - 使用具名磁碟區（Volume），方便透過 Arcane Volume Backups 備份設定與資料庫。
+  - 所有日誌透過 `ASPIA_LOG_TO_STDOUT=1` 直接輸出至標準輸出，可在 Arcane Logs 即時檢視。
+  - 使用具名磁碟區，方便透過 Arcane Volume Backups 備份設定與資料庫。
   - 無額外相依套件、零日誌干擾的被動式 `HEALTHCHECK`（檢查 PID 1 與 `/proc/net/tcp` 監聽狀態）。
 - **Podman 與 Quadlet 原生支援**：
   - 內建 [`quadlet/`](quadlet/) 目錄（`.network`、`.volume`、`.container` 與環境變數範本），同時支援 **Rootful 與 Rootless** 模式，並完整配置 SELinux 標籤（`:Z`／`:z`）、`aardvark-dns` 內部解析、`Notify=healthy` 相依等待與 `AutoUpdate=registry` 自動更新及失敗回滾。
@@ -70,7 +70,7 @@
    ARCANE_UPDATER_ENABLED=true
    ARCANE_UPDATER_DELAY=24
    ```
-3. 點擊 **Deploy** 啟動堆疊（Stack）。
+3. 點擊 **Deploy** 啟動堆疊。
 4. 進入 Arcane 的 `aspia-router` 容器 **Logs** 頁面，複製僅顯示一次的預設管理員帳密與 `host.pub`：
    ```text
    ==================== LOGIN CREDENTIALS ====================
@@ -107,7 +107,7 @@
    > ⚠️ **注意事項**：
    > - 若原本為舊版 Aspia v2（`router.json` / `relay.json`），無法直接相容，請先升級至較新版本（v3 以上）。
    > - 請**不要**複製舊版 `2.x` 遺留的 `router.pub`、`host.ini`、`host_storage.ini`、`secure/`、`*.bak` 或 `logs/`（若原本沒有獨立 `relay.pub` 檔，可由 `relay.conf` 的 `[router] public_key` 自行匯出，或直接複製 `relay.conf` 即可）。
-3. **修改 `compose.yaml` 為本地目錄掛載（Bind Mount）或複製進具名磁碟區**：
+3. **修改 `compose.yaml` 為本地目錄掛載或複製進具名磁碟區**：
    以下示範在 `compose.yaml` 旁邊建立 `./data/` 資料夾掛載：
    ```bash
    # 在 Linux 主機建立目錄並放入從 Windows 複製過來的檔案
@@ -328,8 +328,8 @@ sudo systemctl enable --now podman-auto-update.timer
 | `ARCANE_UPDATER_ENABLED` | `true` | 是否允許 Arcane Auto-Updater 自動更新 |
 | `ARCANE_UPDATER_DELAY` | `24` | Arcane 偵測到新版映像檔後的延遲更新時數（小時） |
 | `TZ` | `UTC`（`.env.example` 為 `Asia/Taipei`） | 容器時區 |
-| `ASPIA_LOG_LEVEL` | `1` | 日誌等級：`0`=追蹤 (trace)、`1`=資訊 (info)、`2`=警告 (warning)、`3`=錯誤 (error)、`4`=嚴重 (fatal) |
-| `ASPIA_LOG_TO_STDOUT` | `1` | 輸出日誌至 stdout（供 Arcane Logs 即時檢視） |
+| `ASPIA_LOG_LEVEL` | `1` | 日誌等級：`0`=追蹤、`1`=資訊、`2`=警告、`3`=錯誤、`4`=嚴重 |
+| `ASPIA_LOG_TO_STDOUT` | `1` | 輸出日誌至標準輸出（供 Arcane Logs 即時檢視） |
 | `ASPIA_LOG_TO_FILE` | `0` | 關閉容器內部寫入檔案日誌 |
 | `ASPIA_MANAGE_CONFIG` | `true` | 是否於每次啟動時將環境變數同步寫入 `.conf`；設為 `false` 可完全保留手動修改 |
 
@@ -337,11 +337,11 @@ sudo systemctl enable --now podman-auto-update.timer
 
 | 變數名稱 | 預設值 | 說明 |
 | --- | --- | --- |
-| `ASPIA_ROUTER_HOST_PORT` | `8061` | Host 連線埠（TCP） |
-| `ASPIA_ROUTER_CLIENT_PORT` | `8062` | Client 連線埠（TCP） |
-| `ASPIA_ROUTER_RELAY_PORT` | `8063` | Relay 連線埠（TCP） |
+| `ASPIA_ROUTER_HOST_PORT` | `8061` | Host 連線 TCP 連接埠 |
+| `ASPIA_ROUTER_CLIENT_PORT` | `8062` | Client 連線 TCP 連接埠 |
+| `ASPIA_ROUTER_RELAY_PORT` | `8063` | Relay 連線 TCP 連接埠 |
 | `ASPIA_ROUTER_STUN_ENABLED` | `1` | 啟用（`1`）或停用（`0`）內建 STUN |
-| `ASPIA_ROUTER_STUN_PORT` | `8065` | STUN 監聽埠（UDP） |
+| `ASPIA_ROUTER_STUN_PORT` | `8065` | STUN 監聽 UDP 連接埠 |
 | `ASPIA_ROUTER_ACCESS_LOG_DAYS` | `45` | 存取紀錄保留天數（1–365 天） |
 | `ASPIA_ROUTER_HOST_WHITELIST` | *(空)* | 允許連線的 Host IP/CIDR 白名單（半形逗號分隔） |
 | `ASPIA_ROUTER_CLIENT_WHITELIST` | *(空)* | 允許連線的 Client IP/CIDR 白名單 |
@@ -355,7 +355,7 @@ sudo systemctl enable --now podman-auto-update.timer
 | `ASPIA_ROUTER_ADDRESS` | `aspia-router` | Router 主機位址 |
 | `ASPIA_ROUTER_PORT` | `8063` | Router 的 Relay 連接埠 |
 | `ASPIA_ROUTER_PUBLIC_KEY` | *(空)* | 選填；同一台主機的堆疊會自動從 `/run/aspia-keys/relay.pub` 讀取，跨主機部署獨立 Relay 時才需手動填入 |
-| `ASPIA_RELAY_PORT` | `8070` | Peer 資料中繼埠（TCP） |
+| `ASPIA_RELAY_PORT` | `8070` | Peer 資料中繼 TCP 連接埠 |
 | `ASPIA_RELAY_MAX_PEERS` | `100` | 最大同時中繼連線數（1–1000） |
 | `ASPIA_RELAY_IDLE_TIMEOUT` | `5` | 連線閒置斷線逾時時間（1–60 分鐘） |
 
@@ -371,14 +371,14 @@ sudo systemctl enable --now podman-auto-update.timer
 - **Dependabot 自動合併**：每週檢查 GitHub Actions SHA 更新所建立的群組 PR，會由 [`.github/workflows/dependabot-auto-merge.yml`](.github/workflows/dependabot-auto-merge.yml) 自動啟用 squash Auto-merge（仍須通過上述 3 項必要檢查才會合併）。
 - **全自動 PR 檢查權杖（選用）**：因 GitHub 預設會阻擋 `GITHUB_TOKEN` 開立的 PR 自動觸發 `pull_request` 工作流程，若希望每日自動 PR 不需手動「關閉後重開」即可自動執行檢查並啟用 Auto-merge，可於 **Settings → Secrets and variables → Actions** 建立 Fine-grained PAT Secret `AUTO_UPDATE_TOKEN`（僅需本儲存庫 `Contents: Read and write` 與 `Pull requests: Read and write` 權限）。
 - **搭配 Arcane / Podman 自動更新**：
-  - **Arcane**：預設 Compose 追蹤 `:latest` 標籤並保留 `com.getarcaneapp.arcane.updater=true`，Arcane 就會在冷卻期後自動下載（pull）並重建容器（若不希望自動跨大版本，可將 `.env` 的 `ASPIA_IMAGE_TAG` 改為指定大版本如 `3`）。
+  - **Arcane**：預設 Compose 追蹤 `:latest` 標籤並保留 `com.getarcaneapp.arcane.updater=true`，Arcane 就會在冷卻期後自動下載並重建容器（若不希望自動跨大版本，可將 `.env` 的 `ASPIA_IMAGE_TAG` 改為指定大版本如 `3`）。
   - **Podman Quadlet**：單元檔已預設 `AutoUpdate=registry` 與 `Notify=healthy`，啟用 `podman-auto-update.timer` 後會自動偵測新版並於健康檢查失敗時自動回滾。
 
 ---
 
 ## ⚠️ 架構限制說明
 
-上游 `dchapyshev/aspia` 目前僅官方提供 Linux `x86_64` (`.deb`) 預先編譯伺服器套件，因此本映像檔預設建置目標為 `linux/amd64`。
+上游 `dchapyshev/aspia` 目前僅官方提供 Linux `x86_64` `.deb` 預先編譯伺服器套件，因此本映像檔預設建置目標為 `linux/amd64`。
 
 ---
 

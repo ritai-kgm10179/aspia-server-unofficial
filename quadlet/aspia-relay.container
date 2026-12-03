@@ -24,7 +24,7 @@ NoNewPrivileges=true
 Tmpfs=/tmp
 Tmpfs=/var/log/aspia
 
-# 若於 Rootless 模式改用主機 Bind Mount，建議取消註解下方 UserNS 或於掛載選項加上 :Z,U
+# 若於 Rootless 模式改用主機本地目錄掛載，建議取消註解下方 UserNS 或於掛載選項加上 :Z,U
 # UserNS=keep-id:uid=1000,gid=1000
 
 # 對外開放 Peer 資料中繼連接埠
@@ -34,7 +34,7 @@ PublishPort=8070:8070/tcp
 Volume=aspia-relay-config.volume:/etc/aspia:Z
 Volume=aspia-public-keys.volume:/run/aspia-keys:ro,z
 
-# 若改用主機本地目錄掛載（Bind Mount），可改為如下路徑（Rootless 請改用 :Z,U）：
+# 若改用主機本地目錄掛載，可改為如下路徑（Rootless 請改用 :Z,U）：
 # Volume=/opt/aspia/data/relay-config:/etc/aspia:Z
 
 # 顯式宣告被動式健康檢查並結合 Notify=healthy，支援 podman auto-update 失敗自動回滾
@@ -55,7 +55,7 @@ Notify=healthy
 LogDriver=journald
 
 [Service]
-# 搭配 Notify=healthy 時拉長啟動逾時，避免等待 Router 就緒或下載（pull）映像檔時逾時
+# 搭配 Notify=healthy 時拉長啟動逾時，避免等待 Router 就緒或下載映像檔時逾時
 TimeoutStartSec=300
 Restart=on-failure
 RestartSec=5s
