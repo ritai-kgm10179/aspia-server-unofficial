@@ -19,7 +19,34 @@ CONFIG_DIR="$(dirname "$ASPIA_ROUTER_CONFIG_FILE")"
 PUBLIC_KEYS_DIR="${ASPIA_PUBLIC_KEYS_DIR:-/run/aspia-keys}"
 MANAGE_CONFIG="${ASPIA_MANAGE_CONFIG:-true}"
 
+validate_int_range ASPIA_LOG_LEVEL "$ASPIA_LOG_LEVEL" 0 4
+validate_bool_01 ASPIA_LOG_TO_STDOUT "$ASPIA_LOG_TO_STDOUT"
+validate_bool_01 ASPIA_LOG_TO_FILE "$ASPIA_LOG_TO_FILE"
+validate_true_false ASPIA_MANAGE_CONFIG "$MANAGE_CONFIG"
+
+if [ "$MANAGE_CONFIG" = "true" ]; then
+  if [ -n "${ASPIA_ROUTER_ACCESS_LOG_DAYS:-}" ]; then
+    validate_int_range ASPIA_ROUTER_ACCESS_LOG_DAYS "$ASPIA_ROUTER_ACCESS_LOG_DAYS" 1 365
+  fi
+  validate_port ASPIA_ROUTER_HOST_PORT "${ASPIA_ROUTER_HOST_PORT:-8061}"
+  validate_port ASPIA_ROUTER_CLIENT_PORT "${ASPIA_ROUTER_CLIENT_PORT:-8062}"
+  validate_port ASPIA_ROUTER_RELAY_PORT "${ASPIA_ROUTER_RELAY_PORT:-8063}"
+  validate_bool_01 ASPIA_ROUTER_STUN_ENABLED "${ASPIA_ROUTER_STUN_ENABLED:-1}"
+  validate_port ASPIA_ROUTER_STUN_PORT "${ASPIA_ROUTER_STUN_PORT:-8065}"
+  if [ "${ASPIA_ROUTER_HOST_WHITELIST+set}" = "set" ]; then
+    validate_whitelist ASPIA_ROUTER_HOST_WHITELIST "$ASPIA_ROUTER_HOST_WHITELIST"
+  fi
+  if [ "${ASPIA_ROUTER_CLIENT_WHITELIST+set}" = "set" ]; then
+    validate_whitelist ASPIA_ROUTER_CLIENT_WHITELIST "$ASPIA_ROUTER_CLIENT_WHITELIST"
+  fi
+  if [ "${ASPIA_ROUTER_RELAY_WHITELIST+set}" = "set" ]; then
+    validate_whitelist ASPIA_ROUTER_RELAY_WHITELIST "$ASPIA_ROUTER_RELAY_WHITELIST"
+  fi
+fi
+
 mkdir -p "$CONFIG_DIR" /var/lib/aspia
+
+check_legacy_v2_data "$CONFIG_DIR" "router.json" "$ASPIA_ROUTER_CONFIG_FILE"
 
 # 首次啟動且尚無 router.conf 時，執行初始化產生設定檔、金鑰與一次性管理員密碼
 if [ ! -f "$ASPIA_ROUTER_CONFIG_FILE" ]; then
@@ -31,13 +58,27 @@ if [ ! -f "$ASPIA_ROUTER_CONFIG_FILE" ]; then
 
   log_info "========================================================================="
   log_info "FIRST BOOT: Generating Aspia Router configuration and admin credentials."
-  log_info "IMPORTANT: Save the one-time 'admin' password printed below!"
   log_info "========================================================================="
 
-  aspia_router --create-config
+  init_log="$(mktemp /tmp/aspia-init.XXXXXX)"
+  if ! aspia_router --create-config > "$init_log" 2>&1; then
+    cat "$init_log" >&2 || true
+    rm -f "$init_log"
+    exit 1
+  fi
+
+  pw_file="${CONFIG_DIR}/initial-admin-password"
+  if process_create_config_log "$init_log" "$pw_file"; then
+    log_info "Initial 'admin' password saved to ${pw_file} (mode 0600, not printed to logs)."
+    log_info "Read it with: docker compose exec aspia-router cat ${pw_file}"
+    log_info "Change the 'admin' password after first login and delete ${pw_file}."
+  else
+    log_warn "Could not extract initial 'admin' password automatically; check output above."
+  fi
+  rm -f "$init_log"
 
   log_info "========================================================================="
-  log_info "Router initialization complete. Copy the admin password above now."
+  log_info "Router initialization complete."
   log_info "========================================================================="
 
   chmod 600 "$ASPIA_ROUTER_CONFIG_FILE" 2>/dev/null || true

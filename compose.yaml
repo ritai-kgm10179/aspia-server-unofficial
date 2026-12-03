@@ -42,7 +42,7 @@ services:
       ASPIA_ROUTER_RELAY_WHITELIST: ${ASPIA_ROUTER_RELAY_WHITELIST:-}
     ports:
       - "${ASPIA_ROUTER_HOST_PORT:-8061}:8061/tcp"
-      - "${ASPIA_ROUTER_CLIENT_PORT:-8062}:8062/tcp"
+      - "${ASPIA_ROUTER_CLIENT_BIND_IP:+${ASPIA_ROUTER_CLIENT_BIND_IP}:}${ASPIA_ROUTER_CLIENT_PORT:-8062}:8062/tcp"
       - "${ASPIA_ROUTER_STUN_PORT:-8065}:8065/udp"
       # 若要連接 Docker 外部主機上的獨立 Relay，請取消下方註解以開放 8063 連接埠：
       # - "${ASPIA_ROUTER_RELAY_PORT:-8063}:8063/tcp"

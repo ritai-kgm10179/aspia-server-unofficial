@@ -71,18 +71,14 @@
    ARCANE_UPDATER_DELAY=24
    ```
 3. 點擊 **Deploy** 啟動堆疊。
-4. 進入 Arcane 的 `aspia-router` 容器 **Logs** 頁面，複製僅顯示一次的預設管理員帳密與 `host.pub`：
-   ```text
-   ==================== LOGIN CREDENTIALS ====================
-   User name: admin
-   Password: <產生的隨機密碼>
-   ===========================================================
-   ...
-   Router public key for Hosts/Clients (host.pub): 0123456789abcdef...
-   ```
-   也可透過終端機或 Arcane Web Terminal 檢視：
+4. 首次啟動時，系統會將一次性 `admin` 預設密碼寫入 `/etc/aspia/initial-admin-password`（權限 `0600`）而不直接印在容器日誌中，避免密碼殘留於集中式日誌系統。請透過終端機或 Arcane Web Terminal 讀取密碼與 `host.pub`（`host.pub` 亦可在 `aspia-router` 的 **Logs** 頁面檢視）：
    ```bash
+   docker exec aspia-router cat /etc/aspia/initial-admin-password
    docker exec aspia-router cat /etc/aspia/host.pub
+   ```
+   登入 Aspia Client 並修改 `admin` 密碼後，建議立即刪除該暫存密碼檔：
+   ```bash
+   docker exec aspia-router rm -f /etc/aspia/initial-admin-password
    ```
 5. 開啟 Aspia Client / Host 設定連線資訊：
    - **Router 位址**：`aspia.example.com`（Host 連接埠 `8061`、Client 連接埠 `8062`）
@@ -227,8 +223,9 @@ sed -i 's|^ASPIA_IMAGE_TAG=.*|ASPIA_IMAGE_TAG=3.6.1|' .env
 docker build --target router -t aspia-local/router:3.6.1 .
 docker build --target relay  -t aspia-local/relay:3.6.1 .
 
-# 4. 啟動服務並檢視首次產生的 admin 密碼
+# 4. 啟動服務並讀取首次產生的 admin 密碼（修改密碼後請刪除該檔案）
 docker compose up -d
+docker compose exec aspia-router cat /etc/aspia/initial-admin-password
 docker compose logs -f aspia-router
 ```
 
@@ -280,7 +277,8 @@ sudo systemctl enable --now aspia-router.service aspia-relay.service
 #### 步驟 3：檢視日誌、健康狀態與啟用自動更新
 
 ```bash
-# 檢視首次產生的 admin 密碼與 host.pub（Rootless 請去掉 sudo 並加上 --user）
+# 讀取首次產生的 admin 密碼，並檢視日誌中的 host.pub（Rootless 請去掉 sudo 並加上 --user）
+sudo podman exec aspia-router cat /etc/aspia/initial-admin-password
 sudo journalctl -u aspia-router -u aspia-relay -n 50 --no-pager
 
 # 檢查容器健康狀態
@@ -339,6 +337,7 @@ sudo systemctl enable --now podman-auto-update.timer
 | --- | --- | --- |
 | `ASPIA_ROUTER_HOST_PORT` | `8061` | Host 連線 TCP 連接埠 |
 | `ASPIA_ROUTER_CLIENT_PORT` | `8062` | Client 連線 TCP 連接埠 |
+| `ASPIA_ROUTER_CLIENT_BIND_IP` | *(空)* | 限制 Client 連接埠僅綁定於指定主機 IP（例如 `127.0.0.1` 供 SSH 通道首次登入） |
 | `ASPIA_ROUTER_RELAY_PORT` | `8063` | Relay 連線 TCP 連接埠 |
 | `ASPIA_ROUTER_STUN_ENABLED` | `1` | 啟用（`1`）或停用（`0`）內建 STUN |
 | `ASPIA_ROUTER_STUN_PORT` | `8065` | STUN 監聽 UDP 連接埠 |
@@ -351,7 +350,7 @@ sudo systemctl enable --now podman-auto-update.timer
 
 | 變數名稱 | 預設值 | 說明 |
 | --- | --- | --- |
-| `ASPIA_RELAY_PUBLIC_ADDRESS` | *(必填)* | 對外公開的 IP 或網域名稱（供 Client/Host 連線） |
+| `ASPIA_RELAY_PUBLIC_ADDRESS` | *(必填)* | 對外公開的 IP 或網域名稱；填入 `auto` 可於啟動時透過 HTTPS 自動偵測公開 IP（自動排除內網與保留位址） |
 | `ASPIA_ROUTER_ADDRESS` | `aspia-router` | Router 主機位址 |
 | `ASPIA_ROUTER_PORT` | `8063` | Router 的 Relay 連接埠 |
 | `ASPIA_ROUTER_PUBLIC_KEY` | *(空)* | 選填；同一台主機的堆疊會自動從 `/run/aspia-keys/relay.pub` 讀取，跨主機部署獨立 Relay 時才需手動填入 |
@@ -367,7 +366,14 @@ sudo systemctl enable --now podman-auto-update.timer
 - **雙重觸發條件**：
   1. 官網穩定版通道 `https://aspia.org/updates/stable.json`（含對應版本 Manifest 的官方 `.deb` 下載路徑與 `sha256` 校驗碼，並以 `dchapyshev/aspia` GitHub Releases API 作為備援）發布新的正式穩定版（排除舊版 `2.x`、`draft` 與 `prerelease`）。
   2. `debian:stable-slim` (`linux/amd64`) 基底映像檔有大版本或安全更新（Manifest Digest 變動）。
-- **自動化流程**：偵測到更新時，先建立或更新 `chore/auto-update` 分支（同步修改 `VERSION` / `Dockerfile` / `.base-digest` / [`arcane/registry.json`](arcane/registry.json)）並自動開立 Pull Request（支援嘗試啟用 squash Auto-merge）→ 通過 `main` 分支 Ruleset 的 3 項必要檢查（Hadolint / ShellCheck / `actionlint` / 腳本單元測試 / Quadlet Dry-Run、Release 資產解析、Compose 全新啟動、原地升級相容性與 Podman 實跑煙霧測試、Trivy 掃描）並合併至 `main` 後 → [`build-and-publish.yml`](.github/workflows/build-and-publish.yml) 自動建置並推送含 SBOM 與 SLSA Provenance 的新映像檔至 GHCR，且建立對應的 GitHub Release；若手動觸發 `force_rebuild` 且無檔案異動，則直接重新建置與發布。
+- **自動化流程**：偵測到更新時，先建立或更新 `chore/auto-update` 分支（同步修改 `VERSION` / `Dockerfile` / `.base-digest` / [`arcane/registry.json`](arcane/registry.json)）並自動開立 Pull Request（支援嘗試啟用 squash Auto-merge）→ 通過 `main` 分支 Ruleset 的 3 項必要檢查（Hadolint / ShellCheck / `actionlint` / 腳本單元測試 / Quadlet Dry-Run、Release 資產解析、Compose 全新啟動、原地升級相容性與 Podman 實跑煙霧測試、Trivy 掃描）並合併至 `main` 後 → [`build-and-publish.yml`](.github/workflows/build-and-publish.yml) 自動建置並推送含 SBOM、SLSA Provenance 與 Cosign 無金鑰簽章的新映像檔至 GHCR（同時發布不可變日期標籤如 `3.6.1-YYYYMMDD`），且建立對應的 GitHub Release；若手動觸發 `force_rebuild` 且無檔案異動，則直接重新建置與發布。
+- **映像檔簽章驗證**：所有推送至 GHCR 的映像檔皆透過 Sigstore Cosign 無金鑰簽章，可使用以下指令驗證來源：
+  ```bash
+  cosign verify \
+    --certificate-identity-regexp='^https://github\.com/ritai-kgm10179/aspia-server-unofficial/' \
+    --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
+    ghcr.io/ritai-kgm10179/aspia-server-unofficial/router:latest
+  ```
 - **Dependabot 自動合併**：每週檢查 GitHub Actions SHA 更新所建立的群組 PR，會由 [`.github/workflows/dependabot-auto-merge.yml`](.github/workflows/dependabot-auto-merge.yml) 自動啟用 squash Auto-merge（仍須通過上述 3 項必要檢查才會合併）。
 - **全自動 PR 檢查權杖（選用）**：因 GitHub 預設會阻擋 `GITHUB_TOKEN` 開立的 PR 自動觸發 `pull_request` 工作流程，若希望每日自動 PR 不需手動「關閉後重開」即可自動執行檢查並啟用 Auto-merge，可於 **Settings → Secrets and variables → Actions** 建立 Fine-grained PAT Secret `AUTO_UPDATE_TOKEN`（僅需本儲存庫 `Contents: Read and write` 與 `Pull requests: Read and write` 權限）。
 - **搭配 Arcane / Podman 自動更新**：

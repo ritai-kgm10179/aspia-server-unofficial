@@ -316,13 +316,24 @@ jobs:
           [ "$(docker exec aspia-router id -u)" = "1000" ]
           [ "$(docker exec aspia-relay id -u)" = "1000" ]
 
-          # 驗證 Router 初始化檔案與公開金鑰傳遞是否正常
+          # 驗證 Router 初始化檔案、一次性管理員密碼檔案與公開金鑰傳遞是否正常
           docker exec aspia-router test -s /etc/aspia/router.conf
+          docker exec aspia-router test -s /etc/aspia/initial-admin-password
+          [ "$(docker exec aspia-router stat -c '%a' /etc/aspia/initial-admin-password)" = "600" ]
+          init_pw="$(docker exec aspia-router cat /etc/aspia/initial-admin-password | tr -d '\r\n')"
+          [ -n "$init_pw" ]
+          if docker logs aspia-router 2>&1 | grep -Fq "$init_pw"; then
+            echo "ERROR: initial admin password leaked in router logs." >&2
+            exit 1
+          fi
           docker exec aspia-router test -s /etc/aspia/host.pub
           docker exec aspia-router test -s /etc/aspia/relay.pub
           docker exec aspia-router test -s /var/lib/aspia/router.db3
           docker exec aspia-relay test -s /run/aspia-keys/relay.pub
           docker exec aspia-relay test -s /etc/aspia/relay.conf
+
+          # 驗證 ASPIA_ROUTER_CLIENT_BIND_IP Compose 語法可正確展開
+          ASPIA_ROUTER_CLIENT_BIND_IP=127.0.0.1 docker compose config -q
 
           # 驗證 Relay 無法存取 Router 的私密設定檔與資料庫
           docker exec aspia-relay sh -c '! test -e /etc/aspia/router.conf && ! test -e /var/lib/aspia/router.db3'
@@ -585,6 +596,9 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -592,12 +606,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Generate UTC build date
+        id: date
+        run: echo "ymd=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
       - name: Generate Docker metadata and tags
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.target }}
           tags: |
+            type=raw,value=${{ needs.resolve.outputs.version }}-${{ steps.date.outputs.ymd }}
             type=raw,value=${{ needs.resolve.outputs.version }}
             type=raw,value=${{ needs.resolve.outputs.minor }}
             type=raw,value=${{ needs.resolve.outputs.major }}
@@ -605,6 +624,7 @@ jobs:
             type=sha,prefix=sha-
 
       - name: Build and push ${{ matrix.target }} image
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -623,6 +643,11 @@ jobs:
             ASPIA_RELAY_DEB_SHA256=${{ needs.resolve.outputs.relay_deb_sha256 }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+
+      - name: Sign ${{ matrix.target }} image with Cosign
+        env:
+          IMAGE_REF: ghcr.io/${{ github.repository }}/${{ matrix.target }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE_REF"
 
   release:
     name: Create GitHub Release

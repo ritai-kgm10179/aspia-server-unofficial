@@ -19,7 +19,42 @@ CONFIG_DIR="$(dirname "$ASPIA_RELAY_CONFIG_FILE")"
 MANAGE_CONFIG="${ASPIA_MANAGE_CONFIG:-true}"
 KEY_WAIT_SECONDS="${ASPIA_KEY_WAIT_SECONDS:-30}"
 
+validate_int_range ASPIA_LOG_LEVEL "$ASPIA_LOG_LEVEL" 0 4
+validate_bool_01 ASPIA_LOG_TO_STDOUT "$ASPIA_LOG_TO_STDOUT"
+validate_bool_01 ASPIA_LOG_TO_FILE "$ASPIA_LOG_TO_FILE"
+validate_true_false ASPIA_MANAGE_CONFIG "$MANAGE_CONFIG"
+validate_int_range ASPIA_KEY_WAIT_SECONDS "$KEY_WAIT_SECONDS" 0 300
+
+if [ "$MANAGE_CONFIG" = "true" ]; then
+  if [ -n "${ASPIA_ROUTER_ADDRESS:-}" ]; then
+    validate_public_address_syntax ASPIA_ROUTER_ADDRESS "$ASPIA_ROUTER_ADDRESS"
+  fi
+  validate_port ASPIA_ROUTER_PORT "${ASPIA_ROUTER_PORT:-8063}"
+  validate_port ASPIA_RELAY_PORT "${ASPIA_RELAY_PORT:-8070}"
+  if [ -n "${ASPIA_RELAY_PUBLIC_ADDRESS:-}" ]; then
+    validate_public_address_syntax ASPIA_RELAY_PUBLIC_ADDRESS "$ASPIA_RELAY_PUBLIC_ADDRESS"
+  fi
+  if [ -n "${ASPIA_RELAY_MAX_PEERS:-}" ]; then
+    validate_int_range ASPIA_RELAY_MAX_PEERS "$ASPIA_RELAY_MAX_PEERS" 1 1000
+  fi
+  if [ -n "${ASPIA_RELAY_IDLE_TIMEOUT:-}" ]; then
+    validate_int_range ASPIA_RELAY_IDLE_TIMEOUT "$ASPIA_RELAY_IDLE_TIMEOUT" 1 60
+  fi
+fi
+
 mkdir -p "$CONFIG_DIR"
+
+check_legacy_v2_data "$CONFIG_DIR" "relay.json" "$ASPIA_RELAY_CONFIG_FILE"
+
+resolved_public_address="${ASPIA_RELAY_PUBLIC_ADDRESS:-}"
+if [ "$MANAGE_CONFIG" = "true" ] && [ "$resolved_public_address" = "auto" ]; then
+  log_info "ASPIA_RELAY_PUBLIC_ADDRESS=auto; detecting public IP address via HTTPS..."
+  if ! resolved_public_address="$(resolve_public_ip)"; then
+    log_error "Failed to auto-detect a valid public IP address. Set ASPIA_RELAY_PUBLIC_ADDRESS explicitly."
+    exit 1
+  fi
+  log_info "Detected public IP address: ${resolved_public_address}"
+fi
 
 # 首次啟動且尚無 relay.conf 時，執行初始化產生預設設定檔
 if [ ! -f "$ASPIA_RELAY_CONFIG_FILE" ]; then
@@ -75,8 +110,8 @@ if [ "$MANAGE_CONFIG" = "true" ]; then
     ini_set "$ASPIA_RELAY_CONFIG_FILE" peer listen_interface "$ASPIA_RELAY_LISTEN_INTERFACE"
   fi
   ini_set "$ASPIA_RELAY_CONFIG_FILE" peer port "${ASPIA_RELAY_PORT:-8070}"
-  if [ -n "${ASPIA_RELAY_PUBLIC_ADDRESS:-}" ]; then
-    ini_set "$ASPIA_RELAY_CONFIG_FILE" peer public_address "$ASPIA_RELAY_PUBLIC_ADDRESS"
+  if [ -n "$resolved_public_address" ]; then
+    ini_set "$ASPIA_RELAY_CONFIG_FILE" peer public_address "$resolved_public_address"
   fi
   if [ -n "${ASPIA_RELAY_MAX_PEERS:-}" ]; then
     ini_set "$ASPIA_RELAY_CONFIG_FILE" peer max_count "$ASPIA_RELAY_MAX_PEERS"
