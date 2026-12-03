@@ -100,6 +100,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
       ca-certificates \
+      curl \
       tzdata \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* \
     && (getent group "${ASPIA_GID}" >/dev/null || groupadd -g "${ASPIA_GID}" aspia) \
