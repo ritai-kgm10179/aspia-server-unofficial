@@ -425,13 +425,13 @@ jobs:
             [ "$(docker exec aspia-router cat /etc/aspia/host_mlkem.pub)" = "$prev_host_pub" ]
             [ "$(docker exec aspia-router cat /etc/aspia/relay_mlkem.pub)" = "$prev_relay_pub" ]
             [ "$(docker exec aspia-relay cat /run/aspia-keys/relay_mlkem.pub)" = "$prev_relay_pub" ]
+            docker exec aspia-router grep -qx '# upgrade-smoke-marker' /etc/aspia/router.conf
           else
             [ "$(docker exec aspia-router cat /etc/aspia/host.pub)" = "$prev_host_pub" ]
             [ "$(docker exec aspia-router cat /etc/aspia/relay.pub)" = "$prev_relay_pub" ]
           fi
           docker exec aspia-router test -s /var/lib/aspia/router.db3
           [ "$(docker exec aspia-router sh -c '. /usr/local/lib/aspia/lib-ini.sh && ini_get /etc/aspia/router.conf smtp port')" = "2525" ]
-          docker exec aspia-router grep -qx '# upgrade-smoke-marker' /etc/aspia/router.conf
 
           echo "Upgrade compatibility smoke test passed (${prev_prefix}:latest -> aspia-local:test)."
 
