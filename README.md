@@ -19,7 +19,7 @@
 - **預設安全強化**：
   - 非特權使用者 `aspia` (`UID/GID 1000`) 執行，支援 `PUID`/`PGID` 透過 `setpriv` 降權。
   - `read_only: true` 唯讀根檔案系統、`cap_drop: [ALL]`、`no-new-privileges:true`。
-  - **最小權限金鑰共享**：Router 僅將公開金鑰（`host.pub`、`relay.pub`）複製到 `/run/aspia-keys`，Relay 以 `:ro` 唯讀掛載自動讀取，完全無法存取 `router.conf` 或 `router.db3`。
+  - **最小權限金鑰共享**：Router 僅將公開金鑰（`host_mlkem.pub`、`relay_mlkem.pub`）複製到 `/run/aspia-keys`，Relay 以 `:ro` 唯讀掛載自動讀取，完全無法存取 `router.conf` 或 `router.db3`。
 - **Arcane 原生整合**：
   - 內建 `x-arcane` 與 `com.getarcaneapp.arcane.*` 標籤（圖示、文件連結、Auto-Updater 延遲設定）。
   - 所有日誌透過 `ASPIA_LOG_TO_STDOUT=1` 直接輸出至標準輸出，可在 Arcane Logs 即時檢視。
@@ -71,10 +71,10 @@
    ARCANE_UPDATER_DELAY=24
    ```
 3. 點擊 **Deploy** 啟動堆疊。
-4. 首次啟動時，系統會將一次性 `admin` 預設密碼寫入 `/etc/aspia/initial-admin-password`（權限 `0600`）而不直接印在容器日誌中，避免密碼殘留於集中式日誌系統。請透過終端機或 Arcane Web Terminal 讀取密碼與 `host.pub`（`host.pub` 亦可在 `aspia-router` 的 **Logs** 頁面檢視）：
+4. 首次啟動時，系統會將一次性 `admin` 預設密碼寫入 `/etc/aspia/initial-admin-password`（權限 `0600`）而不直接印在容器日誌中，避免密碼殘留於集中式日誌系統。請透過終端機或 Arcane Web Terminal 讀取密碼與 `host_mlkem.pub`（`host_mlkem.pub` 亦可在 `aspia-router` 的 **Logs** 頁面檢視）：
    ```bash
    docker exec aspia-router cat /etc/aspia/initial-admin-password
-   docker exec aspia-router cat /etc/aspia/host.pub
+   docker exec aspia-router cat /etc/aspia/host_mlkem.pub
    ```
    登入 Aspia Client 並修改 `admin` 密碼後，建議立即刪除該暫存密碼檔：
    ```bash
@@ -82,8 +82,8 @@
    ```
 5. 開啟 Aspia Client / Host 設定連線資訊：
    - **Router 位址**：`aspia.example.com`（Host 連接埠 `8061`、Client 連接埠 `8062`）
-   - **Router 公鑰**：填入剛剛取得的 `host.pub` 內容
-   - Relay 的 `relay.pub` 已由容器透過共用磁碟區自動完成交握，無須手動設定。
+   - **Router 公鑰**：填入剛剛取得的 `host_mlkem.pub` 內容
+   - Relay 的 `relay_mlkem.pub` 已由容器透過共用磁碟區自動完成交握，無須手動設定。
 
 ---
 
@@ -98,11 +98,11 @@
    ```
 2. **取得 Windows 原有檔案**（預設位於 `C:\ProgramData\aspia\`）：
    - Router 資料庫：`router.db3`、`access_log.db3`、`email_queue.db3`，以及（`3.5.2+` 新增的）`sync/` 資料夾（Client 雲端同步資料庫）
-   - Router 設定與金鑰：`router.conf`、`host.pub`、`relay.pub`（若檔案存在）
-   - Relay 設定：`relay.conf`
+   - Router 設定與金鑰：`router.conf`、`host_mlkem.pub`、`relay_mlkem.pub`（或舊版 `host.pub`、`relay.pub`，若檔案存在）
+   - Relay 設定與金鑰：`relay.conf`、`relay_mlkem.pub`（若檔案存在）
    > ⚠️ **注意事項**：
    > - 若原本為舊版 Aspia v2（`router.json` / `relay.json`），無法直接相容，請先升級至較新版本（v3 以上）。
-   > - 請**不要**複製舊版 `2.x` 遺留的 `router.pub`、`host.ini`、`host_storage.ini`、`secure/`、`*.bak` 或 `logs/`（若原本沒有獨立 `relay.pub` 檔，可由 `relay.conf` 的 `[router] public_key` 自行匯出，或直接複製 `relay.conf` 即可）。
+   > - 請**不要**複製舊版 `2.x` 遺留的 `router.pub`、`host.ini`、`host_storage.ini`、`secure/`、`*.bak` 或 `logs/`。
 3. **修改 `compose.yaml` 為本地目錄掛載或複製進具名磁碟區**：
    以下示範在 `compose.yaml` 旁邊建立 `./data/` 資料夾掛載：
    ```bash
@@ -115,7 +115,7 @@
 
    # 放入設定檔與公開金鑰（勿放入舊版 router.pub）
    cp router.conf ./data/router-config/
-   cp host.pub relay.pub ./data/router-config/ 2>/dev/null || true
+   cp host_mlkem.pub relay_mlkem.pub host.pub relay.pub ./data/router-config/ 2>/dev/null || true
    cp relay.conf ./data/relay-config/
 
    # 移除 Windows CRLF 換行並清空 listen_interface（避免綁定 Windows 舊 IP 導致啟動失敗）
@@ -168,7 +168,7 @@
 1. 在主機（Router 端）的 [`compose.yaml`](compose.yaml) 取消 `8063:8063/tcp` 連接埠註解並重新部署。
 2. 取得 Router 的 Relay 公鑰：
    ```bash
-   docker exec aspia-router cat /etc/aspia/relay.pub
+   docker exec aspia-router cat /etc/aspia/relay_mlkem.pub
    ```
 3. 在另一台 VPS 建立只包含 `aspia-relay` 的 `compose.yaml`：
    ```yaml
@@ -189,8 +189,8 @@
          TZ: Asia/Taipei
          ASPIA_ROUTER_ADDRESS: router.example.com
          ASPIA_ROUTER_PORT: 8063
-         # 跨主機部署時請手動填入剛剛取得的 relay.pub 內容
-         ASPIA_ROUTER_PUBLIC_KEY: <填入剛剛取得的 relay.pub 內容>
+         # 跨主機部署時請手動填入剛剛取得的 relay_mlkem.pub 內容
+         ASPIA_ROUTER_PUBLIC_KEY: <填入剛剛取得的 relay_mlkem.pub 內容>
          ASPIA_RELAY_PUBLIC_ADDRESS: relay2.example.com
          ASPIA_RELAY_PORT: 8070
        ports:
@@ -277,7 +277,7 @@ sudo systemctl enable --now aspia-router.service aspia-relay.service
 #### 步驟 3：檢視日誌、健康狀態與啟用自動更新
 
 ```bash
-# 讀取首次產生的 admin 密碼，並檢視日誌中的 host.pub（Rootless 請去掉 sudo 並加上 --user）
+# 讀取首次產生的 admin 密碼，並檢視日誌中的 host_mlkem.pub（Rootless 請去掉 sudo 並加上 --user）
 sudo podman exec aspia-router cat /etc/aspia/initial-admin-password
 sudo journalctl -u aspia-router -u aspia-relay -n 50 --no-pager
 
@@ -353,7 +353,7 @@ sudo systemctl enable --now podman-auto-update.timer
 | `ASPIA_RELAY_PUBLIC_ADDRESS` | *(必填)* | 對外公開的 IP 或網域名稱；填入 `auto` 可於啟動時透過 HTTPS 自動偵測公開 IP（自動排除內網與保留位址） |
 | `ASPIA_ROUTER_ADDRESS` | `aspia-router` | Router 主機位址 |
 | `ASPIA_ROUTER_PORT` | `8063` | Router 的 Relay 連接埠 |
-| `ASPIA_ROUTER_PUBLIC_KEY` | *(空)* | 選填；同一台主機的堆疊會自動從 `/run/aspia-keys/relay.pub` 讀取，跨主機部署獨立 Relay 時才需手動填入 |
+| `ASPIA_ROUTER_PUBLIC_KEY` | *(空)* | 選填；同一台主機的堆疊會自動從 `/run/aspia-keys/relay_mlkem.pub` 讀取，跨主機部署獨立 Relay 時才需手動填入 |
 | `ASPIA_RELAY_PORT` | `8070` | Peer 資料中繼 TCP 連接埠 |
 | `ASPIA_RELAY_MAX_PEERS` | `100` | 最大同時中繼連線數（1–1000） |
 | `ASPIA_RELAY_IDLE_TIMEOUT` | `5` | 連線閒置斷線逾時時間（1–60 分鐘） |

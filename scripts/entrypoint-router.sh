@@ -84,10 +84,44 @@ if [ ! -f "$ASPIA_ROUTER_CONFIG_FILE" ]; then
   chmod 600 "$ASPIA_ROUTER_CONFIG_FILE" 2>/dev/null || true
 fi
 
+# 從 3.6.x 以下版本升級時，aspia_router 會在啟動階段執行 ML-KEM 金鑰遷移；
+# 先行短暫觸發遷移以產生 *_mlkem.pub，確保後續複製至 /run/aspia-keys 與環境變數同步無競爭條件。
+if [ -f "$ASPIA_ROUTER_CONFIG_FILE" ] && { [ ! -s "${CONFIG_DIR}/host_mlkem.pub" ] || [ ! -s "${CONFIG_DIR}/relay_mlkem.pub" ]; }; then
+  log_info "Detected configuration without ML-KEM public keys; running one-time migration..."
+  aspia_router "$@" >/dev/null 2>&1 &
+  mig_pid="$!"
+  mig_waited=0
+  while [ "$mig_waited" -lt 30 ]; do
+    if [ -s "${CONFIG_DIR}/host_mlkem.pub" ] && [ -s "${CONFIG_DIR}/relay_mlkem.pub" ] && grep -Eq '^[[:space:]]*mlkem_seed[[:space:]]*=' "$ASPIA_ROUTER_CONFIG_FILE" 2>/dev/null; then
+      break
+    fi
+    if ! kill -0 "$mig_pid" 2>/dev/null; then
+      break
+    fi
+    sleep 1
+    mig_waited=$((mig_waited + 1))
+  done
+  kill -TERM "$mig_pid" 2>/dev/null || true
+  term_waited=0
+  while kill -0 "$mig_pid" 2>/dev/null && [ "$term_waited" -lt 5 ]; do
+    sleep 1
+    term_waited=$((term_waited + 1))
+  done
+  if kill -0 "$mig_pid" 2>/dev/null; then
+    kill -KILL "$mig_pid" 2>/dev/null || true
+  fi
+  wait "$mig_pid" 2>/dev/null || true
+  if [ ! -s "${CONFIG_DIR}/host_mlkem.pub" ] || [ ! -s "${CONFIG_DIR}/relay_mlkem.pub" ]; then
+    log_error "Failed to generate ML-KEM public keys during migration."
+    exit 1
+  fi
+  log_info "ML-KEM migration completed."
+fi
+
 # 僅複製公開金鑰（*.pub）至共享目錄，不曝露 router.conf 或資料庫
 if [ -d "$PUBLIC_KEYS_DIR" ] && [ -w "$PUBLIC_KEYS_DIR" ]; then
   copied_any="0"
-  for pub_name in host.pub relay.pub router.pub; do
+  for pub_name in host_mlkem.pub relay_mlkem.pub host.pub relay.pub router.pub; do
     src_pub="${CONFIG_DIR}/${pub_name}"
     if [ -f "$src_pub" ]; then
       cp "$src_pub" "${PUBLIC_KEYS_DIR}/${pub_name}"
@@ -100,8 +134,13 @@ if [ -d "$PUBLIC_KEYS_DIR" ] && [ -w "$PUBLIC_KEYS_DIR" ]; then
   fi
 fi
 
-# 在日誌中印出 host.pub 內容，方便於 Arcane 日誌頁面直接複製使用
-if [ -f "${CONFIG_DIR}/host.pub" ]; then
+# 在日誌中印出 host_mlkem.pub 內容，方便於 Arcane 日誌頁面直接複製使用
+if [ -f "${CONFIG_DIR}/host_mlkem.pub" ]; then
+  host_pub="$(tr -d '\r\n' < "${CONFIG_DIR}/host_mlkem.pub")"
+  if [ -n "$host_pub" ]; then
+    log_info "Router ML-KEM public key for Hosts/Clients (host_mlkem.pub): ${host_pub}"
+  fi
+elif [ -f "${CONFIG_DIR}/host.pub" ]; then
   host_pub="$(tr -d '\r\n' < "${CONFIG_DIR}/host.pub")"
   if [ -n "$host_pub" ]; then
     log_info "Router public key for Hosts/Clients (host.pub): ${host_pub}"

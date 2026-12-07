@@ -326,10 +326,11 @@ jobs:
             echo "ERROR: initial admin password leaked in router logs." >&2
             exit 1
           fi
-          docker exec aspia-router test -s /etc/aspia/host.pub
-          docker exec aspia-router test -s /etc/aspia/relay.pub
+          docker exec aspia-router test -s /etc/aspia/host_mlkem.pub
+          docker exec aspia-router test -s /etc/aspia/relay_mlkem.pub
           docker exec aspia-router test -s /var/lib/aspia/router.db3
-          docker exec aspia-relay test -s /run/aspia-keys/relay.pub
+          docker exec aspia-relay test -s /run/aspia-keys/relay_mlkem.pub
+          docker exec aspia-relay test -s /etc/aspia/relay_mlkem.pub
           docker exec aspia-relay test -s /etc/aspia/relay.conf
 
           # 驗證 ASPIA_ROUTER_CLIENT_BIND_IP Compose 語法可正確展開
@@ -399,8 +400,15 @@ jobs:
           IMAGE_PREFIX="$prev_prefix" ASPIA_IMAGE_TAG="latest" docker compose up -d
           wait_healthy
 
-          prev_host_pub="$(docker exec aspia-router cat /etc/aspia/host.pub)"
-          prev_relay_pub="$(docker exec aspia-router cat /etc/aspia/relay.pub)"
+          if docker exec aspia-router test -s /etc/aspia/host_mlkem.pub; then
+            prev_host_pub="$(docker exec aspia-router cat /etc/aspia/host_mlkem.pub)"
+            prev_relay_pub="$(docker exec aspia-router cat /etc/aspia/relay_mlkem.pub)"
+            prev_key_mode="mlkem"
+          else
+            prev_host_pub="$(docker exec aspia-router cat /etc/aspia/host.pub)"
+            prev_relay_pub="$(docker exec aspia-router cat /etc/aspia/relay.pub)"
+            prev_key_mode="legacy"
+          fi
           [ -n "$prev_host_pub" ] && [ -n "$prev_relay_pub" ]
           docker exec aspia-router test -s /var/lib/aspia/router.db3
           docker exec aspia-router sh -c '. /usr/local/lib/aspia/lib-ini.sh && ini_set /etc/aspia/router.conf smtp port 2525 && printf "\n# upgrade-smoke-marker\n" >> /etc/aspia/router.conf'
@@ -409,12 +417,21 @@ jobs:
           IMAGE_PREFIX="aspia-local" ASPIA_IMAGE_TAG="test" docker compose up -d --force-recreate
           wait_healthy
 
-          [ "$(docker exec aspia-router cat /etc/aspia/host.pub)" = "$prev_host_pub" ]
-          [ "$(docker exec aspia-router cat /etc/aspia/relay.pub)" = "$prev_relay_pub" ]
-          [ "$(docker exec aspia-relay cat /run/aspia-keys/relay.pub)" = "$prev_relay_pub" ]
+          docker exec aspia-router test -s /etc/aspia/host_mlkem.pub
+          docker exec aspia-router test -s /etc/aspia/relay_mlkem.pub
+          docker exec aspia-relay test -s /run/aspia-keys/relay_mlkem.pub
+          docker exec aspia-relay test -s /etc/aspia/relay_mlkem.pub
+          if [ "$prev_key_mode" = "mlkem" ]; then
+            [ "$(docker exec aspia-router cat /etc/aspia/host_mlkem.pub)" = "$prev_host_pub" ]
+            [ "$(docker exec aspia-router cat /etc/aspia/relay_mlkem.pub)" = "$prev_relay_pub" ]
+            [ "$(docker exec aspia-relay cat /run/aspia-keys/relay_mlkem.pub)" = "$prev_relay_pub" ]
+            docker exec aspia-router grep -qx '# upgrade-smoke-marker' /etc/aspia/router.conf
+          else
+            [ "$(docker exec aspia-router cat /etc/aspia/host.pub)" = "$prev_host_pub" ]
+            [ "$(docker exec aspia-router cat /etc/aspia/relay.pub)" = "$prev_relay_pub" ]
+          fi
           docker exec aspia-router test -s /var/lib/aspia/router.db3
           [ "$(docker exec aspia-router sh -c '. /usr/local/lib/aspia/lib-ini.sh && ini_get /etc/aspia/router.conf smtp port')" = "2525" ]
-          docker exec aspia-router grep -qx '# upgrade-smoke-marker' /etc/aspia/router.conf
 
           echo "Upgrade compatibility smoke test passed (${prev_prefix}:latest -> aspia-local:test)."
 
@@ -508,8 +525,8 @@ jobs:
           sudo podman exec aspia-pt-router sh -c '! touch /etc/aspia_ro_probe 2>/dev/null'
           sudo podman exec aspia-pt-relay sh -c '! test -e /etc/aspia/router.conf && ! test -e /var/lib/aspia/router.db3'
 
-          pt_host_pub="$(sudo podman exec aspia-pt-router cat /etc/aspia/host.pub)"
-          pt_relay_pub="$(sudo podman exec aspia-pt-router cat /etc/aspia/relay.pub)"
+          pt_host_pub="$(sudo podman exec aspia-pt-router cat /etc/aspia/host_mlkem.pub)"
+          pt_relay_pub="$(sudo podman exec aspia-pt-router cat /etc/aspia/relay_mlkem.pub)"
           [ -n "$pt_host_pub" ] && [ -n "$pt_relay_pub" ]
 
           # 驗證重啟後公鑰與資料庫完整保留且健康檢查再次通過
@@ -517,9 +534,10 @@ jobs:
           wait_podman_healthy aspia-pt-router
           wait_podman_healthy aspia-pt-relay
 
-          [ "$(sudo podman exec aspia-pt-router cat /etc/aspia/host.pub)" = "$pt_host_pub" ]
-          [ "$(sudo podman exec aspia-pt-router cat /etc/aspia/relay.pub)" = "$pt_relay_pub" ]
-          [ "$(sudo podman exec aspia-pt-relay cat /run/aspia-keys/relay.pub)" = "$pt_relay_pub" ]
+          [ "$(sudo podman exec aspia-pt-router cat /etc/aspia/host_mlkem.pub)" = "$pt_host_pub" ]
+          [ "$(sudo podman exec aspia-pt-router cat /etc/aspia/relay_mlkem.pub)" = "$pt_relay_pub" ]
+          [ "$(sudo podman exec aspia-pt-relay cat /run/aspia-keys/relay_mlkem.pub)" = "$pt_relay_pub" ]
+          sudo podman exec aspia-pt-relay test -s /etc/aspia/relay_mlkem.pub
           sudo podman exec aspia-pt-router test -s /var/lib/aspia/router.db3
           echo "Podman runtime smoke test passed."
 
