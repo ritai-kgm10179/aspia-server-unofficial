@@ -63,18 +63,17 @@ if [ ! -f "$ASPIA_RELAY_CONFIG_FILE" ]; then
   chmod 600 "$ASPIA_RELAY_CONFIG_FILE" 2>/dev/null || true
 fi
 
-# 優先讀取環境變數指定的公鑰；否則依序檢查共用磁碟區 relay.pub、既有 relay.conf 公鑰，或等待 Router 發布
-router_public_key="${ASPIA_ROUTER_PUBLIC_KEY:-}"
-existing_router_key="$(ini_get "$ASPIA_RELAY_CONFIG_FILE" router public_key)"
+# 優先讀取環境變數指定的公鑰；否則依序檢查共用磁碟區 relay_mlkem.pub、既有設定目錄檔案，或等待 Router 發布
+relay_mlkem_file="${CONFIG_DIR}/relay_mlkem.pub"
+router_public_key="$(printf '%s' "${ASPIA_ROUTER_PUBLIC_KEY:-}" | tr -d ' \t\r\n')"
 if [ -z "$router_public_key" ]; then
-  key_file="${ASPIA_ROUTER_PUBLIC_KEY_FILE:-/run/aspia-keys/relay.pub}"
-  fallback_key_file="/run/aspia-keys/router.pub"
+  key_file="${ASPIA_ROUTER_PUBLIC_KEY_FILE:-/run/aspia-keys/relay_mlkem.pub}"
 
   if [ -s "$key_file" ]; then
     router_public_key="$(tr -d ' \t\r\n' < "$key_file")"
-    log_info "Loaded Router relay public key automatically from shared keys volume."
-  elif [ -n "$existing_router_key" ]; then
-    log_info "Using existing [router] public_key from ${ASPIA_RELAY_CONFIG_FILE}."
+    log_info "Loaded Router ML-KEM public key automatically from shared keys volume."
+  elif [ -s "$relay_mlkem_file" ]; then
+    log_info "Using existing Router ML-KEM public key at ${relay_mlkem_file}."
   else
     waited=0
     while [ "$waited" -lt "$KEY_WAIT_SECONDS" ]; do
@@ -82,18 +81,22 @@ if [ -z "$router_public_key" ]; then
         router_public_key="$(tr -d ' \t\r\n' < "$key_file")"
         break
       fi
-      if [ -s "$fallback_key_file" ]; then
-        router_public_key="$(tr -d ' \t\r\n' < "$fallback_key_file")"
-        break
-      fi
       sleep 1
       waited=$((waited + 1))
     done
 
     if [ -n "$router_public_key" ]; then
-      log_info "Loaded Router relay public key automatically from shared keys volume."
+      log_info "Loaded Router ML-KEM public key automatically from shared keys volume."
     fi
   fi
+fi
+
+if [ -n "$router_public_key" ]; then
+  (
+    umask 077
+    printf '%s' "$router_public_key" > "$relay_mlkem_file"
+  )
+  chmod 600 "$relay_mlkem_file" 2>/dev/null || true
 fi
 
 # 若啟用環境變數管理模式，同步 Relay 連線與監聽設定至 relay.conf
@@ -102,9 +105,6 @@ if [ "$MANAGE_CONFIG" = "true" ]; then
 
   ini_set "$ASPIA_RELAY_CONFIG_FILE" router address "${ASPIA_ROUTER_ADDRESS:-aspia-router}"
   ini_set "$ASPIA_RELAY_CONFIG_FILE" router port "${ASPIA_ROUTER_PORT:-8063}"
-  if [ -n "$router_public_key" ]; then
-    ini_set "$ASPIA_RELAY_CONFIG_FILE" router public_key "$router_public_key"
-  fi
 
   if [ "${ASPIA_RELAY_LISTEN_INTERFACE+set}" = "set" ]; then
     ini_set "$ASPIA_RELAY_CONFIG_FILE" peer listen_interface "$ASPIA_RELAY_LISTEN_INTERFACE"
@@ -123,9 +123,8 @@ else
   log_info "ASPIA_MANAGE_CONFIG=${MANAGE_CONFIG}; skipping INI overrides."
 fi
 
-# 啟動前檢查必要欄位，避免設定不完整時靜默失敗
+# 啟動前檢查必要欄位與公鑰檔案，避免設定不完整時靜默失敗
 effective_public_addr="$(ini_get "$ASPIA_RELAY_CONFIG_FILE" peer public_address)"
-effective_router_key="$(ini_get "$ASPIA_RELAY_CONFIG_FILE" router public_key)"
 
 if [ -z "$effective_public_addr" ]; then
   log_error "Missing [peer] public_address in ${ASPIA_RELAY_CONFIG_FILE}."
@@ -133,8 +132,8 @@ if [ -z "$effective_public_addr" ]; then
   exit 1
 fi
 
-if [ -z "$effective_router_key" ]; then
-  log_error "Missing [router] public_key in ${ASPIA_RELAY_CONFIG_FILE}."
+if [ ! -s "$relay_mlkem_file" ]; then
+  log_error "Missing Router ML-KEM public key file at ${relay_mlkem_file}."
   log_error "Ensure aspia-router is healthy with shared /run/aspia-keys, or set ASPIA_ROUTER_PUBLIC_KEY explicitly."
   exit 1
 fi

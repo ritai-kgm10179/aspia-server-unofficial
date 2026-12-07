@@ -9,7 +9,7 @@
 - **最小權限與安全強化**：
   - 預設以非特權使用者 `aspia`（`UID/GID 1000`）執行，僅於明確以 root 啟動時透過 `setpriv` 降權。
   - [compose.yaml](compose.yaml) 須維持 `read_only: true`、`cap_drop: [ALL]`、`no-new-privileges:true` 與 `tmpfs: [/tmp, /var/log/aspia]`。
-  - 金鑰隔離：Router 僅將公開金鑰（`host.pub`、`relay.pub`）複製至 `/run/aspia-keys`，Relay 僅能以 `:ro` 唯讀掛載讀取，嚴禁讓 Relay 存取 `router.conf` 或 `router.db3`。
+  - 金鑰隔離：Router 僅將公開金鑰（`host_mlkem.pub`、`relay_mlkem.pub`）複製至 `/run/aspia-keys`，Relay 僅能以 `:ro` 唯讀掛載讀取，嚴禁讓 Relay 存取 `router.conf` 或 `router.db3`。
 - **預設建置目標架構**：僅支援 `linux/amd64`，除非上游官方提供 `arm64` `.deb` 套件。
 
 ## 2. 語言與文件規範
