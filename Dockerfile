@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG ASPIA_VERSION=3.7.1
+ARG ASPIA_VERSION=3.8.3
 
 # ==============================================================================
 # 階段 1：下載並驗證官方 Aspia .deb 安裝套件
