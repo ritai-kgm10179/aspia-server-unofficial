@@ -1,22 +1,30 @@
 name: Dependabot Auto-Merge
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: ["Build, Test, Scan & Publish"]
+    types:
+      - completed
 
 permissions:
   contents: read
 
 concurrency:
-  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  group: dependabot-auto-merge-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
   auto-merge:
     name: Enable Auto-Merge for Dependabot PR
     runs-on: ubuntu-latest
-    # 嚴格限定僅針對本儲存庫的 dependabot[bot] PR 啟用自動合併，且不檢出任何 PR 程式碼
-    if: ${{ github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
+    # 嚴格限定僅於建置與測試成功後，針對本儲存庫的 dependabot[bot] PR 啟用自動合併，且不檢出任何 PR 程式碼
+    if: >-
+      ${{
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.actor == 'dependabot[bot]'
+      }}
     permissions:
       contents: write
       pull-requests: write
@@ -24,12 +32,46 @@ jobs:
       - name: Enable squash auto-merge
         env:
           GH_TOKEN: ${{ secrets.AUTO_UPDATE_TOKEN || github.token }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          REPO: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER_HINT: ${{ github.event.workflow_run.pull_requests[0].number }}
         run: |
           set -euo pipefail
 
-          if gh pr merge --auto --squash "$PR_URL" 2>/tmp/automerge.err; then
-            echo "Enabled squash auto-merge for ${PR_URL}."
+          pr_json=""
+          if [ -n "$PR_NUMBER_HINT" ]; then
+            pr_json="$(gh api "repos/${REPO}/pulls/${PR_NUMBER_HINT}")"
+          else
+            pr_json="$(gh api "repos/${REPO}/pulls?state=open&head=${REPO_OWNER}:${HEAD_BRANCH}" | \
+              jq -c --arg sha "$HEAD_SHA" '[.[] | select(.head.sha == $sha)][0] // empty')"
+          fi
+
+          if [ -z "$pr_json" ]; then
+            echo "::notice::No matching open PR found for ${HEAD_BRANCH} (${HEAD_SHA})."
+            exit 0
+          fi
+
+          pr_url="$(printf '%s' "$pr_json" | jq -r '.html_url // empty')"
+          pr_author="$(printf '%s' "$pr_json" | jq -r '.user.login // empty')"
+          pr_head_repo="$(printf '%s' "$pr_json" | jq -r '.head.repo.full_name // empty')"
+          pr_head_sha="$(printf '%s' "$pr_json" | jq -r '.head.sha // empty')"
+          pr_state="$(printf '%s' "$pr_json" | jq -r '.state // empty')"
+          pr_draft="$(printf '%s' "$pr_json" | jq -r '.draft // false')"
+
+          if [ "$pr_author" != "dependabot[bot]" ] || \
+             [ "$pr_head_repo" != "$REPO" ] || \
+             [ "$pr_head_sha" != "$HEAD_SHA" ] || \
+             [ "$pr_state" != "open" ] || \
+             [ "$pr_draft" != "false" ] || \
+             [ -z "$pr_url" ]; then
+            echo "::notice::Auto-merge skipped due to PR validation mismatch (author=${pr_author}, repo=${pr_head_repo}, state=${pr_state}, draft=${pr_draft})."
+            exit 0
+          fi
+
+          if gh pr merge --auto --squash "$pr_url" 2>/tmp/automerge.err; then
+            echo "Enabled squash auto-merge for ${pr_url}."
           else
             echo "::notice::Auto-merge was skipped: $(tr '\n' ' ' < /tmp/automerge.err)"
           fi
